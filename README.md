@@ -1,6 +1,6 @@
 # @present-day/drawer
 
-A flexible and performant React drawer component with smooth animations and customizable snap points.
+A React drawer that moves by native scrolling. Every snap point is a CSS scroll-snap stop, so by default swipes run at full frame rate even while JavaScript is busy.
 
 **[▶ Try it in Storybook](https://present-day.github.io/drawer/)**
 
