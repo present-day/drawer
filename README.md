@@ -1,6 +1,6 @@
 # @present-day/drawer
 
-A React drawer that moves by native scrolling. Every snap point is a CSS scroll-snap stop, so swipes run at full frame rate even while JavaScript is busy.
+A React drawer that moves by native scrolling. Every snap point is a CSS scroll-snap stop, so by default swipes run at full frame rate even while JavaScript is busy.
 
 **[▶ Try it in Storybook](https://present-day.github.io/drawer/)**
 
