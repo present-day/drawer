@@ -2266,6 +2266,101 @@ describe('Drawer (scroll engine)', () => {
           probe.mockRestore()
         }
       })
+
+      describe('keyboardTopInset', () => {
+        const probeEl = (el: Element) =>
+          el.hasAttribute('data-scroll-drawer-safe-area-probe')
+        /** jsdom resolves neither env() nor var(), and drops env() on assignment: echo px, resolve var() from :root. */
+        const spyProbe = () => {
+          const computed = window.getComputedStyle
+          const seen: string[] = []
+          const spy = vi
+            .spyOn(window, 'getComputedStyle')
+            .mockImplementation((el, pseudo) => {
+              if (!probeEl(el)) return computed(el, pseudo)
+              const raw = (el as HTMLElement).style.paddingTop
+              seen.push(raw)
+              const sai = Number.parseFloat(
+                document.documentElement.style.getPropertyValue('--sai-top'),
+              )
+              const px = raw.startsWith('env(')
+                ? 0
+                : raw.startsWith('calc(var(--sai-top)')
+                  ? sai + Number.parseFloat(raw.split('+')[1] ?? '0')
+                  : Number.parseFloat(raw)
+              return { paddingTop: `${px}px` } as CSSStyleDeclaration
+            })
+          return { spy, seen }
+        }
+
+        it('defaults to the safe-area inset, which is 0 where env() is unset', () => {
+          const { spy, seen } = spyProbe()
+          try {
+            renderDrawer({ snapPoints: [300, 'screen'] })
+            settleAt(VIEWPORT)
+            keyboard(KEYBOARD)
+            expect(seen).toHaveLength(1)
+            expect(sheetMax()).toBe(`${VIEWPORT - KEYBOARD}px`)
+          } finally {
+            spy.mockRestore()
+          }
+        })
+
+        it('holds a whole-screen stop below the given length', () => {
+          const { spy, seen } = spyProbe()
+          try {
+            renderDrawer({
+              snapPoints: [300, 'screen'],
+              keyboardTopInset: '71px',
+            })
+            settleAt(VIEWPORT)
+            keyboard(KEYBOARD)
+            expect(seen).toEqual(['71px'])
+            expect(sheetMax()).toBe(`${VIEWPORT - KEYBOARD - 71}px`)
+          } finally {
+            spy.mockRestore()
+          }
+        })
+
+        it('resolves CSS variables once per keyboard session', () => {
+          const { spy, seen } = spyProbe()
+          const root = document.documentElement.style
+          try {
+            root.setProperty('--sai-top', '30px')
+            renderDrawer({
+              snapPoints: [300, 'screen'],
+              keyboardTopInset: 'calc(var(--sai-top) + 12px)',
+            })
+            settleAt(VIEWPORT)
+            keyboard(KEYBOARD)
+            expect(sheetMax()).toBe(`${VIEWPORT - KEYBOARD - 42}px`)
+            root.setProperty('--sai-top', '99px')
+            keyboard(KEYBOARD + 20)
+            expect(seen).toHaveLength(1)
+            keyboard(0)
+            root.setProperty('--sai-top', '50px')
+            keyboard(KEYBOARD)
+            expect(seen).toHaveLength(2)
+            expect(sheetMax()).toBe(`${VIEWPORT - KEYBOARD - 62}px`)
+          } finally {
+            root.removeProperty('--sai-top')
+            spy.mockRestore()
+          }
+        })
+
+        it('is unused when no stop is the whole screen', () => {
+          const { spy, seen } = spyProbe()
+          try {
+            renderDrawer({ snapPoints: [300, 700], keyboardTopInset: '71px' })
+            settleAt(300)
+            keyboard(KEYBOARD)
+            expect(seen).toEqual([])
+            expect(sheetMax()).toBe(`${VIEWPORT - KEYBOARD - TOP_INSET}px`)
+          } finally {
+            spy.mockRestore()
+          }
+        })
+      })
     })
 
     describe('when the keyboard is already up as the drawer mounts', () => {

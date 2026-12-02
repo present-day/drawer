@@ -147,6 +147,19 @@ export interface DrawerProps {
    */
   topInsetPx?: number
   /**
+   * How far below the top of the screen a `'screen'` stop stops while the
+   * soft keyboard is up. Any CSS length, such as `'71px'` or
+   * `'calc(var(--sai-top) + 12px)'`; it is resolved to px once each time the
+   * keyboard comes up, so a variable that changes while it is down is picked
+   * up. Defaults to `'env(safe-area-inset-top, 0px)'`, which is flush against
+   * the status bar or Dynamic Island and is `0` in Android WebViews that
+   * publish the inset another way.
+   *
+   * Applies only when `snapPoints` includes `'screen'`; otherwise
+   * `topInsetPx` is used. `LegacyDrawer` ignores it.
+   */
+  keyboardTopInset?: string
+  /**
    * Pixels the panel is held off the BOTTOM of the viewport, and subtracted
    * from the height snap points resolve against — the mirror of
    * `topInsetPx`.

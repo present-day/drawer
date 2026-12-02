@@ -229,6 +229,7 @@ Hiding the scrollbar removes a visible scroll affordance for mouse users, so pre
 | `overlayClassName`    | `string`                                          | -          | Merged with default modal overlay |
 | `slots`               | `DrawerSlots`                                     | -          | Optional class names for content / handle |
 | `topInsetPx`          | `number`                                          | `96`       | Px kept clear above `'full'` and fractional stops (`LegacyDrawer`: subtracted from the visual viewport height) |
+| `keyboardTopInset`    | `string`                                          | `env(safe-area-inset-top, 0px)` | CSS length (e.g. `calc(var(--sai-top) + 12px)`) kept clear above a `'screen'` stop while the keyboard is up; resolved each time the keyboard opens. Ignored without a `'screen'` stop and by `LegacyDrawer` |
 | `safeAreaBottom`      | `boolean \| number`                               | `true`     | Bottom safe-area padding: `true` uses `env(safe-area-inset-bottom)`, a number forces pixels, `false` opts out |
 | `onViewportChange`    | `(viewport: ViewportInfo) => void`                | -          | Fired when the visual viewport updates while open; includes `layoutBottomInset`, `height`, `offsetTop`, `keyboardHeight`, `isKeyboardOpen` |
 | `contentScroll`       | `'top' \| 'always'`                               | `'top'`    | `'top'`: `Drawer.Scrollable` scrolls only at the top stop (or `contentScrollFrom`); below it a swipe moves the sheet. `'always'`: it scrolls at every stop |
