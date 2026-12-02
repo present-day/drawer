@@ -175,12 +175,15 @@ function prefersReducedMotion(): boolean {
   )
 }
 
-/** env() isn't readable from script; a probe's computed padding resolves it. */
-function safeAreaTop(): number {
+const DEFAULT_KEYBOARD_TOP_INSET = 'env(safe-area-inset-top, 0px)'
+
+/** env() and var() aren't readable from script; a probe's computed padding resolves them. */
+function safeAreaTop(inset: string): number {
   const probe = document.createElement('div')
   probe.setAttribute('data-scroll-drawer-safe-area-probe', '')
   probe.style.cssText =
-    'position:fixed;top:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top, 0px)'
+    'position:fixed;top:0;visibility:hidden;pointer-events:none'
+  probe.style.paddingTop = inset
   document.body.appendChild(probe)
   const px = Number.parseFloat(getComputedStyle(probe).paddingTop)
   probe.remove()
@@ -383,7 +386,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       inset: number
       lift: number
       pending: boolean
-      /** `env(safe-area-inset-top)` in px, read once per keyboard. */
+      /** `keyboardTopInset` in px, read once per keyboard. */
       safeTop: number | null
       /** The scroller's box while the keyboard is up, read on first need. */
       bounds: { top: number; bottom: number } | null
@@ -591,8 +594,9 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
         return p.topInsetPx ?? DRAWER_TOP_INSET_PX
       }
       const kb = keyboardRef.current
-      if (!kb) return safeAreaTop()
-      if (kb.safeTop === null) kb.safeTop = safeAreaTop()
+      const inset = p.keyboardTopInset ?? DEFAULT_KEYBOARD_TOP_INSET
+      if (!kb) return safeAreaTop(inset)
+      if (kb.safeTop === null) kb.safeTop = safeAreaTop(inset)
       return kb.safeTop
     }, [])
 
