@@ -312,6 +312,10 @@ bun run demo:build   # demo/dist, an on-device frame-rate comparison of Drawer a
 
 **Testing on a phone:** The drawer portals to `document.body` and positions itself with `position: fixed` against `window.visualViewport`, so the Storybook manager UI (which renders stories in an iframe inside its own chrome) does not reproduce real mobile behavior such as the soft keyboard. Instead, open a story's standalone URL, `iframe.html?id=<story-id>`, on the phone (for example, https://present-day.github.io/drawer/iframe.html?id=drawer--auto-search-keyboard). Stories open the drawer on load and render an in-page event log, and story IDs are shown in the Storybook URL as `?path=/story/<story-id>`.
 
+## Made by Present Day
+
+[Present Day](https://present.day) is a small New York studio that designs and builds apps that ship. See what else we've made, or hire us to build yours, at [present.day](https://present.day).
+
 ## License
 
 MIT
