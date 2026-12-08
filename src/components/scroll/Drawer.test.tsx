@@ -1218,6 +1218,8 @@ describe('Drawer (scroll engine)', () => {
         finish = () => resolve(animation)
         cancel = () => reject(new DOMException('canceled', 'AbortError'))
       })
+      // A canceled animation's finished promise is marked handled.
+      finished.catch(() => {})
       const animation = { finished, cancel } as unknown as Animation
       slides.push({ el: this, keyframes, options, finish })
       return animation
@@ -1328,6 +1330,61 @@ describe('Drawer (scroll engine)', () => {
       fireEvent.touchEnd(el, { changedTouches: [{ clientY: 620 }] })
       settleAt(200)
       expect(onAnimationComplete).toHaveBeenCalledWith(200)
+    })
+
+    it('settles a finger that rests without scrolling once it lifts', async () => {
+      const onAnimationComplete = vi.fn()
+      renderDrawer({ onAnimationComplete })
+      await nextFrame()
+      const el = scroller()
+      fireEvent.touchStart(el, { touches: [{ clientY: 500 }] })
+      await finishSlides()
+      expect(onAnimationComplete).not.toHaveBeenCalled()
+      fireEvent.touchEnd(el, { changedTouches: [{ clientY: 500 }] })
+      expect(onAnimationComplete).toHaveBeenCalledTimes(1)
+      expect(onAnimationComplete).toHaveBeenCalledWith(420)
+      expect(el).toHaveAttribute('data-scroll-drawer-full')
+    })
+
+    it('completes only the stop a mid-slide collapse heads for', async () => {
+      inFlight()
+      const ref = createRef<DrawerRef>()
+      const onAnimationComplete = vi.fn()
+      renderDrawer({ onAnimationComplete }, ref)
+      await nextFrame()
+      act(() => ref.current?.collapse())
+      await finishSlides()
+      const el = scroller()
+      if (pendingTop !== null) {
+        finishScroll()
+        fireEvent.scroll(el)
+        fireEvent(el, new Event('scrollend'))
+      }
+      expect(el.scrollTop).toBe(200)
+      expect(onAnimationComplete.mock.calls).toEqual([[200]])
+    })
+
+    it('settles a sheet revealed at its stop after Suspense cut its slide short', async () => {
+      const onAnimationComplete = vi.fn()
+      const tree = (pending: boolean) => (
+        <Suspense fallback={null}>
+          <Drawer
+            open
+            ariaLabel="Sheet"
+            snapPoints={[200, 420]}
+            onAnimationComplete={onAnimationComplete}
+          >
+            <Drawer.Content>{pending && <Wait />}</Drawer.Content>
+          </Drawer>
+        </Suspense>
+      )
+      const { rerender } = render(tree(false))
+      await nextFrame()
+      await act(async () => rerender(tree(true)))
+      await act(async () => rerender(tree(false)))
+      expect(scroller().scrollTop).toBe(420)
+      expect(onAnimationComplete).toHaveBeenCalledWith(420)
+      expect(scroller()).toHaveAttribute('data-scroll-drawer-full')
     })
 
     it('opens at once under reduced motion', async () => {

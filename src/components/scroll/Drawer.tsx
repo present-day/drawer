@@ -381,6 +381,8 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
     } | null>(null)
     /** Set while a dismissible sheet's entry slide runs; settling waits for it. */
     const slidingRef = useRef(false)
+    /** The slide ended under a finger; its release settles the entry. */
+    const heldEntryRef = useRef(false)
     /** Set while a JS-driven drag (mouse, or touch on a modeless sheet) writes scrollTop. */
     const draggingRef = useRef(false)
     /** Ends a mouse drag's window listeners early. */
@@ -750,7 +752,9 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
           latest.current.onAnimationStart?.(from, s.heights[index] ?? 0)
         }
         aimRef.current = index
-        scrollToTop(el, target, instant)
+        // The slide's end settles; a smooth scroll still under way then would
+        // complete the stop it left.
+        scrollToTop(el, target, instant || slidingRef.current)
       },
       [physicalTop, visibleHeight],
     )
@@ -1202,7 +1206,16 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
         if (aim !== null && aim >= 0 && top !== undefined) {
           aimRef.current = i
           if (enteringRef.current !== null) enteringRef.current = i
-          scrollToTop(el, physicalTop(top))
+          const target = physicalTop(top)
+          // Already there (shown again after Suspense hid it mid-entry), no
+          // scroll would end to settle it.
+          if (Math.abs(el.scrollTop - target) <= EDGE_PX) {
+            const moves = el.scrollTop !== target
+            scrollToTop(el, target, true)
+            if (!moves) settle()
+            return
+          }
+          scrollToTop(el, target)
           return
         }
         // Against the stops it rests on, before physicalTop moves the lift.
@@ -1231,6 +1244,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       sessionRef.current = null
       aimRef.current = null
       slidingRef.current = false
+      heldEntryRef.current = false
       entryIndexRef.current = targetIndex()
       const pinned = !(latest.current.dismissible ?? true)
       const target = positionsOf(stops)[targetIndex()] ?? 0
@@ -1287,6 +1301,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
               slidingRef.current = false
               const session = sessionRef.current
               if (!session || session.ended) settle()
+              else heldEntryRef.current = true
             },
             () => {
               slidingRef.current = false
@@ -1449,13 +1464,16 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
         const session = sessionRef.current
         // Already ended by a modeless touch drag on the sheet.
         if (!session || session.ended) return
+        const held = heldEntryRef.current
+        heldEntryRef.current = false
         endSession(session, e, el.scrollTop, keyboardRef.current?.lift ?? 0)
         if (session.started) {
           session.ended = true
           if (!hasScrollEnd) armFallback()
         } else {
           sessionRef.current = null
-          if (deferred) {
+          if (held && !draggingRef.current) settle()
+          else if (deferred) {
             deferred = false
             armFallback()
           }
