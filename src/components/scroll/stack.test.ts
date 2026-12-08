@@ -63,7 +63,7 @@ describe('drawer stack', () => {
     const ja = joinStack(a)
     const jp = joinStack(entry('--pinned', 0))
     expect(anim(a.scroller, 'timeline')).toBe('auto')
-    expect(anim(a.scroller, 'duration')).toBe('300ms')
+    expect(anim(a.scroller, 'duration')).toBe('220ms')
     jp.leave()
 
     vi.stubGlobal('CSS', { supports: () => false })
@@ -100,6 +100,26 @@ describe('drawer stack', () => {
       [{ transform: 'matrix(0.92, 0, 0, 0.92, 0, -8)', offset: 0 }],
       expect.objectContaining({ duration: 300 }),
     )
+    ja.leave()
+  })
+
+  it('eases the drawers behind over the open timing when a drawer jumps open', () => {
+    vi.stubGlobal('CSS', { supports: () => true })
+    const a = entry('--a')
+    const animate = vi.fn()
+    a.scroller.animate = animate
+    document.body.append(a.scroller)
+    const ja = joinStack(a)
+    const jb = joinStack(entry('--b'))
+    a.scroller.style.transform = 'matrix(1, 0, 0, 1, 0, 0)'
+    const jump = vi.fn()
+    jb.scroll(jump)
+    expect(jump).toHaveBeenCalledOnce()
+    expect(animate).toHaveBeenCalledWith(
+      [{ transform: 'matrix(1, 0, 0, 1, 0, 0)', offset: 0 }],
+      { duration: 220, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' },
+    )
+    jb.leave()
     ja.leave()
   })
 

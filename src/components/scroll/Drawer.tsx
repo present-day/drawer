@@ -52,6 +52,7 @@ import {
   writeBackdropOpacity,
 } from './geometry'
 import { isLayerOpen, type Layer, layerContaining, openLayer } from './layers'
+import { OPEN_EASING, OPEN_MS } from './motion'
 import { joinStack } from './stack'
 import { injectScrollDrawerStyles } from './styles'
 
@@ -378,6 +379,8 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       frame: number
       animations: (Animation | null)[]
     } | null>(null)
+    /** Set while a dismissible sheet's entry slide runs; settling waits for it. */
+    const slidingRef = useRef(false)
     /** Set while a JS-driven drag (mouse, or touch on a modeless sheet) writes scrollTop. */
     const draggingRef = useRef(false)
     /** Ends a mouse drag's window listeners early. */
@@ -765,6 +768,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       const el = scrollerRef.current
       const s = stopsRef.current
       if (!el || !s || draggingRef.current) return
+      if (slidingRef.current && !closingRef.current) return
       // A page that grows back moves scrollTop and ends that scroll before
       // the ResizeObserver runs; the nearest of the old stops would be the
       // wrong one. The stops update holds the stop and settles from there.
@@ -1176,7 +1180,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
           if (!(latest.current.dismissible ?? true)) el.scrollTop = top
           else if (!entryRef.current.frame) {
             aimRef.current = index
-            scrollToTop(el, physicalTop(top))
+            scrollToTop(el, physicalTop(top), slidingRef.current)
           }
           return
         }
@@ -1226,6 +1230,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       // A touch still down when it last closed never saw its touchend.
       sessionRef.current = null
       aimRef.current = null
+      slidingRef.current = false
       entryIndexRef.current = targetIndex()
       const pinned = !(latest.current.dismissible ?? true)
       const target = positionsOf(stops)[targetIndex()] ?? 0
@@ -1236,25 +1241,25 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       latest.current.onHeightChange?.(visibleHeight())
       const backdropEl = backdropRef.current
 
-      // Translating the track instead would grow the scroll area and move the
-      // snap areas, and WebKit snaps the sheet fully open for the duration.
-      const animateEntry =
-        pinned && !prefersReducedMotion() && typeof el.animate === 'function'
-      const entry = animateEntry
-        ? el.animate([{ translate: '0 100%' }, { translate: '0 0' }], {
-            duration: 300,
-            easing: 'cubic-bezier(0.32, 0.72, 0, 1)',
-          })
-        : null
-      const entryFade =
-        entry && backdropEl
-          ? // No end keyframe: it eases into whatever the scroll timeline says,
-            // which hasn't resolved yet before first layout.
-            backdropEl.animate([{ opacity: 0, offset: 0 }], {
-              duration: 300,
-              easing: 'ease-out',
-            })
-          : null
+      // The scroller slides, not the track: translating the track would grow
+      // the scroll area and move the snap areas, and WebKit snaps the sheet
+      // fully open for the duration. A dismissible sheet opens this way too,
+      // since a smooth scroll's length is the browser's and iOS's is slow.
+      const slides = !prefersReducedMotion() && typeof el.animate === 'function'
+      const slideIn = (): Animation[] => {
+        const slide = el.animate(
+          [{ translate: '0 100%' }, { translate: '0 0' }],
+          { duration: OPEN_MS, easing: OPEN_EASING },
+        )
+        // No end keyframe: it eases into whatever the scroll timeline says,
+        // which hasn't resolved yet before first layout.
+        const fade = backdropEl?.animate([{ opacity: 0, offset: 0 }], {
+          duration: OPEN_MS,
+          easing: 'ease-out',
+        })
+        return fade ? [slide, fade] : [slide]
+      }
+      const animations: (Animation | null)[] = pinned && slides ? slideIn() : []
 
       const frame = requestAnimationFrame(() => {
         if (entryRef.current) entryRef.current.frame = 0
@@ -1270,6 +1275,25 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
         if (keyboardRef.current) keyboardRef.current.pending = false
         aimRef.current = index
         enteringRef.current = index
+        if (slides) {
+          slidingRef.current = true
+          const slid = slideIn()
+          animations.push(...slid)
+          const jump = () => scrollToTop(el, lifted, true)
+          if (stackRef.current) stackRef.current.scroll(jump)
+          else jump()
+          slid[0]?.finished.then(
+            () => {
+              slidingRef.current = false
+              const session = sessionRef.current
+              if (!session || session.ended) settle()
+            },
+            () => {
+              slidingRef.current = false
+            },
+          )
+          return
+        }
         const before = el.scrollTop
         scrollToTop(el, lifted)
         // An instant scroll (reduced motion) that moved fires scrollend,
@@ -1282,7 +1306,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
           settle()
         }
       })
-      entryRef.current = { frame, animations: [entry, entryFade] }
+      entryRef.current = { frame, animations }
     }, [
       stops,
       settle,

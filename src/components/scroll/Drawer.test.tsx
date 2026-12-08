@@ -315,9 +315,21 @@ describe('Drawer (scroll engine)', () => {
   }
   let clientHeight: PropertyDescriptor | undefined
   let elementScrollTo: PropertyDescriptor | undefined
+  let elementAnimate: PropertyDescriptor | undefined
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    // Without Web Animations a dismissible sheet opens with a smooth scroll,
+    // which these tests drive step by step; 'the opening slide' turns it on.
+    elementAnimate = Object.getOwnPropertyDescriptor(
+      Element.prototype,
+      'animate',
+    )
+    Object.defineProperty(Element.prototype, 'animate', {
+      configurable: true,
+      writable: true,
+      value: undefined,
+    })
     scrollTo.mockClear()
     scrollTo.mockImplementation(jump)
     pendingTop = null
@@ -343,6 +355,7 @@ describe('Drawer (scroll engine)', () => {
     vi.useRealTimers()
     restore(HTMLElement.prototype, 'clientHeight', clientHeight)
     restore(Element.prototype, 'scrollTo', elementScrollTo)
+    restore(Element.prototype, 'animate', elementAnimate)
   })
 
   it('resolves fractions and tokens to px against the screen it opens on', () => {
@@ -1184,6 +1197,160 @@ describe('Drawer (scroll engine)', () => {
     if (!spacer) throw new Error('spacer missing')
     fireEvent.click(spacer)
     expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  describe('the opening slide', () => {
+    type Slide = {
+      el: Element
+      keyframes: Keyframe[]
+      options: KeyframeAnimationOptions
+      finish: () => void
+    }
+    let slides: Slide[] = []
+    const animate = vi.fn(function (
+      this: Element,
+      keyframes: Keyframe[],
+      options: KeyframeAnimationOptions,
+    ) {
+      let finish = () => {}
+      let cancel = () => {}
+      const finished = new Promise<Animation>((resolve, reject) => {
+        finish = () => resolve(animation)
+        cancel = () => reject(new DOMException('canceled', 'AbortError'))
+      })
+      const animation = { finished, cancel } as unknown as Animation
+      slides.push({ el: this, keyframes, options, finish })
+      return animation
+    })
+    const nextFrame = () =>
+      act(() => new Promise<void>((r) => requestAnimationFrame(() => r())))
+    const entrySlide = () =>
+      slides.find((a) => a.el.hasAttribute('data-scroll-drawer'))
+    const finishSlides = () =>
+      act(async () => {
+        for (const a of slides) a.finish()
+      })
+
+    beforeEach(() => {
+      slides = []
+      animate.mockClear()
+      Element.prototype.animate = animate as unknown as Element['animate']
+    })
+
+    it('slides a pinned sheet and fades its backdrop in over 220 ms', async () => {
+      const onAnimationComplete = vi.fn()
+      renderDrawer({
+        dismissible: false,
+        defaultSnapPoint: 420,
+        onAnimationComplete,
+      })
+      const slide = entrySlide()
+      expect(slide?.keyframes).toEqual([
+        { translate: '0 100%' },
+        { translate: '0 0' },
+      ])
+      expect(slide?.options).toEqual({
+        duration: 220,
+        easing: 'cubic-bezier(0.32, 0.72, 0, 1)',
+      })
+      const fade = slides.find((a) =>
+        a.el.hasAttribute('data-scroll-drawer-backdrop'),
+      )
+      expect(fade?.options.duration).toBe(220)
+      await nextFrame()
+      await finishSlides()
+      expect(onAnimationComplete).toHaveBeenLastCalledWith(420)
+    })
+
+    it('opens a dismissible sheet with the same slide, not a smooth scroll', async () => {
+      const ref = createRef<DrawerRef>()
+      const onAnimationStart = vi.fn()
+      const onAnimationComplete = vi.fn()
+      renderDrawer({ onAnimationStart, onAnimationComplete }, ref)
+      expect(entrySlide()).toBeUndefined()
+      await nextFrame()
+      expect(onAnimationStart).toHaveBeenCalledWith(0, 420)
+      expect(scrollTo).toHaveBeenLastCalledWith({
+        top: 420,
+        behavior: 'instant',
+      })
+      expect(scrollTo).not.toHaveBeenCalledWith(
+        expect.objectContaining({ behavior: 'smooth' }),
+      )
+      expect(entrySlide()?.options).toEqual({
+        duration: 220,
+        easing: 'cubic-bezier(0.32, 0.72, 0, 1)',
+      })
+      const fade = slides.find((a) =>
+        a.el.hasAttribute('data-scroll-drawer-backdrop'),
+      )
+      expect(fade?.options.duration).toBe(220)
+
+      const el = scroller()
+      fireEvent.scroll(el)
+      fireEvent(el, new Event('scrollend'))
+      expect(onAnimationComplete).not.toHaveBeenCalled()
+
+      await finishSlides()
+      expect(el.scrollTop).toBe(420)
+      expect(onAnimationComplete).toHaveBeenCalledTimes(1)
+      expect(onAnimationComplete).toHaveBeenCalledWith(420)
+      expect(ref.current?.getActiveSnapPoint()).toBe(420)
+    })
+
+    it('jumps to a target that moves mid-slide', async () => {
+      const tree = (snapPoints: number[]) => (
+        <Drawer open ariaLabel="Sheet" snapPoints={snapPoints}>
+          <Drawer.Content />
+        </Drawer>
+      )
+      const { rerender } = render(tree([200, 420]))
+      await nextFrame()
+      rerender(tree([200, 500]))
+      expect(scrollTo).toHaveBeenLastCalledWith({
+        top: 500,
+        behavior: 'instant',
+      })
+      await finishSlides()
+      expect(scroller().scrollTop).toBe(500)
+    })
+
+    it('waits for a finger still down when the slide ends', async () => {
+      const onAnimationComplete = vi.fn()
+      renderDrawer({ onAnimationComplete })
+      await nextFrame()
+      const el = scroller()
+      fireEvent.touchStart(el, { touches: [{ clientY: 500 }] })
+      el.scrollTop = 300
+      fireEvent.scroll(el)
+      await finishSlides()
+      expect(onAnimationComplete).not.toHaveBeenCalled()
+      fireEvent.touchEnd(el, { changedTouches: [{ clientY: 620 }] })
+      settleAt(200)
+      expect(onAnimationComplete).toHaveBeenCalledWith(200)
+    })
+
+    it('opens at once under reduced motion', async () => {
+      const matchMedia = window.matchMedia
+      window.matchMedia = ((query: string) => ({
+        matches: query.includes('reduce'),
+        media: query,
+        addEventListener() {},
+        removeEventListener() {},
+      })) as unknown as typeof window.matchMedia
+      try {
+        renderDrawer()
+        await nextFrame()
+        expect(animate).not.toHaveBeenCalled()
+        expect(scrollTo).toHaveBeenLastCalledWith({
+          top: 420,
+          behavior: 'instant',
+        })
+        expect(scroller().scrollTop).toBe(420)
+      } finally {
+        window.matchMedia = matchMedia
+      }
+    })
   })
 
   describe('stops that change while the sheet is entering', () => {

@@ -1,4 +1,5 @@
 import { supportsScrollTimeline } from './geometry'
+import { OPEN_EASING, OPEN_MS } from './motion'
 
 /**
  * Open stacking drawers, back to front. Each one names its scroll timeline
@@ -25,9 +26,9 @@ let scopeBefore: string | null = null
 /** The page's effective `timeline-scope` when the first drawer joined. */
 let pageScope = ''
 
-const STACK_TIMING = {
-  duration: '300ms',
-  easing: 'cubic-bezier(0.32, 0.72, 0, 1)',
+const LEAVE_TIMING: KeyframeAnimationOptions = {
+  duration: 300,
+  easing: OPEN_EASING,
 }
 
 function applyBehind(entry: StackEntry, front: StackEntry[]) {
@@ -52,8 +53,8 @@ function applyBehind(entry: StackEntry, front: StackEntry[]) {
     return {
       timeline: driven ? f.name : 'auto',
       range: driven ? `${f.range.start}px ${f.range.end}px` : 'normal',
-      duration: driven ? 'auto' : STACK_TIMING.duration,
-      easing: driven ? 'linear' : STACK_TIMING.easing,
+      duration: driven ? 'auto' : `${OPEN_MS}ms`,
+      easing: driven ? 'linear' : OPEN_EASING,
     }
   })
   const list = (pick: (e: (typeof each)[number]) => string) =>
@@ -114,10 +115,36 @@ function sync() {
   })
 }
 
-/** Adds a drawer to the top of the stack. Returns an update and a leave. */
+/**
+ * Runs `change`, then eases the drawers behind `entry` from where they were to
+ * where `change` puts them, instead of letting them jump there.
+ */
+function easeBehind(
+  entry: StackEntry,
+  change: () => void,
+  timing: KeyframeAnimationOptions,
+) {
+  const i = entries.indexOf(entry)
+  const behind = i === -1 ? [] : entries.slice(0, i)
+  const before = behind.map((e) => getComputedStyle(e.scroller).transform)
+  change()
+  behind.forEach((e, j) => {
+    const from = before[j]
+    if (!from || from === 'none' || typeof e.scroller.animate !== 'function')
+      return
+    e.scroller.animate([{ transform: from, offset: 0 }], timing)
+  })
+}
+
+/**
+ * Adds a drawer to the top of the stack. Returns an update, a leave, and
+ * `scroll`, which runs a jump of this drawer's scroll position and eases the
+ * drawers behind, whose recede follows that position, over the open timing.
+ */
 export function joinStack(entry: StackEntry): {
   update: (range: StackEntry['range']) => void
   leave: () => void
+  scroll: (jump: () => void) => void
 } {
   entries.push(entry)
   sync()
@@ -130,28 +157,18 @@ export function joinStack(entry: StackEntry): {
       sync()
     },
     leave: () => {
-      const i = entries.indexOf(entry)
-      if (i === -1) return
-      const behind = entries.slice(0, i)
-      const before = behind.map((e) => getComputedStyle(e.scroller).transform)
-      entries.splice(i, 1)
-      applyBehind(entry, [])
-      sync()
-      // Dropping the recede animation would jump the drawers behind to their
-      // new size; ease from where they were instead.
-      behind.forEach((e, j) => {
-        const from = before[j]
-        if (
-          !from ||
-          from === 'none' ||
-          typeof e.scroller.animate !== 'function'
-        )
-          return
-        e.scroller.animate([{ transform: from, offset: 0 }], {
-          duration: Number.parseInt(STACK_TIMING.duration, 10),
-          easing: STACK_TIMING.easing,
-        })
-      })
+      if (!entries.includes(entry)) return
+      easeBehind(
+        entry,
+        () => {
+          entries.splice(entries.indexOf(entry), 1)
+          applyBehind(entry, [])
+          sync()
+        },
+        LEAVE_TIMING,
+      )
     },
+    scroll: (jump) =>
+      easeBehind(entry, jump, { duration: OPEN_MS, easing: OPEN_EASING }),
   }
 }
