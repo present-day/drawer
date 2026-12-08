@@ -361,6 +361,27 @@ describe('Drawer (scroll engine)', () => {
     expect(scroller()).toHaveAttribute('data-scroll-drawer-full')
   })
 
+  it('keeps the content attached when the drawer re-renders', () => {
+    const contentRef = vi.fn()
+    const sheet = (label: string) => (
+      <Drawer
+        open
+        onOpenChange={() => {}}
+        ariaLabel={label}
+        snapPoints={[200, 420]}
+      >
+        <Drawer.Content ref={contentRef}>
+          <p>Body</p>
+        </Drawer.Content>
+      </Drawer>
+    )
+    const { rerender } = render(sheet('Sheet'))
+    contentRef.mockClear()
+    rerender(sheet('Sheet, again'))
+    rerender(sheet('Sheet'))
+    expect(contentRef).not.toHaveBeenCalledWith(null)
+  })
+
   it('lays content out for the stop it opens at', () => {
     const { unmount } = renderDrawer()
     expect(scroller().style.getPropertyValue('--scroll-drawer-hidden')).toBe(
