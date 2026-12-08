@@ -12,6 +12,7 @@ import {
   useImperativeHandle,
   useInsertionEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
@@ -1960,6 +1961,11 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       },
       [observeContent],
     )
+    // A new value each render would hand DrawerContent a new ref callback,
+    // and React detaches the old one with null. Each detach queues a
+    // remeasure that sets stops and renders again; inside a tap React flushes
+    // those synchronously, so a measure that never settles locks the page.
+    const scrollEngine = useMemo(() => ({ registerContent }), [registerContent])
 
     if (!mounted || typeof document === 'undefined') return null
 
@@ -1977,7 +1983,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
           : 'env(safe-area-inset-bottom, 0px)'
 
     return createPortal(
-      <ScrollEngineContext.Provider value={{ registerContent }}>
+      <ScrollEngineContext.Provider value={scrollEngine}>
         <div
           data-scroll-drawer-root=""
           data-scroll-drawer-pinned={pinned ? '' : undefined}
