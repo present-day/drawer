@@ -114,6 +114,38 @@ function renderDrawer(
   return { onOpenChange, ...utils }
 }
 
+/** A drawer with a row that opened one with a field on top of it. */
+const Stack = ({ top }: { top: 'open' | 'closed' | 'gone' }) => (
+  <>
+    <Drawer
+      open
+      stack
+      onOpenChange={() => {}}
+      ariaLabel="Edit match"
+      snapPoints={[0.5, 1]}
+      defaultSnapPoint={1}
+    >
+      <Drawer.Content>
+        <button type="button">Player</button>
+      </Drawer.Content>
+    </Drawer>
+    {top === 'gone' ? null : (
+      <Drawer
+        open={top === 'open'}
+        stack
+        onOpenChange={() => {}}
+        ariaLabel="Edit player"
+        snapPoints={[0.5, 1]}
+        defaultSnapPoint={1}
+      >
+        <Drawer.Content>
+          <input aria-label="Search" />
+        </Drawer.Content>
+      </Drawer>
+    )}
+  </>
+)
+
 describe('scroll engine geometry', () => {
   it('picks the nearest position', () => {
     expect(nearestIndex(0, [200, 420, 600])).toBe(0)
@@ -3160,6 +3192,113 @@ describe('Drawer (scroll engine)', () => {
 
       page(VIEWPORT)
       expect(hidden()).toBe(`${VIEWPORT - 420}px`)
+    })
+
+    describe('a drawer left open under the one with the field', () => {
+      const MAX = VIEWPORT - TOP_INSET
+      const scrollers = () => [
+        ...document.querySelectorAll<HTMLElement>('[data-scroll-drawer]'),
+      ]
+      const settleOn = (el: HTMLElement, top: number) => {
+        el.scrollTop = top
+        fireEvent.scroll(el)
+        fireEvent(el, new Event('scrollend'))
+        act(() => {
+          vi.advanceTimersByTime(200)
+        })
+      }
+      const hiddenOf = (el: HTMLElement) =>
+        el.style.getPropertyValue('--scroll-drawer-hidden')
+
+      /** Opens the top drawer from a row of the one under it and types in it. */
+      const typeOnTop = () => {
+        const utils = render(<Stack top="closed" />)
+        const under = scrollers()[0] as HTMLElement
+        settleOn(under, MAX)
+        act(() => screen.getByRole('button', { name: 'Player' }).focus())
+        utils.rerender(<Stack top="open" />)
+        settleOn(scrollers()[1] as HTMLElement, MAX)
+        act(() => screen.getByRole('textbox', { name: 'Search' }).focus())
+        page(VIEWPORT - KEYBOARD)
+        expect(under).toHaveAttribute('data-scroll-drawer-keyboard')
+        return { under, ...utils }
+      }
+      const closeTop = async (
+        rerender: (ui: React.ReactElement) => void,
+        how: 'closed' | 'gone',
+      ) => {
+        await act(async () => {
+          rerender(<Stack top={how} />)
+          await Promise.resolve()
+        })
+        const top = scrollers()[1]
+        if (top) settleOn(top, 0)
+      }
+
+      it('lays it out against the page when the top one closes before the page grows back', async () => {
+        const { under, rerender } = typeOnTop()
+
+        await closeTop(rerender, 'closed')
+        expect(document.activeElement).toHaveTextContent('Player')
+
+        page(VIEWPORT)
+        expect(under.scrollTop).toBe(MAX)
+        expect(hiddenOf(under)).toBe(`${VIEWPORT - MAX}px`)
+      })
+
+      it('lays it out against the page when the visual viewport grows back first', async () => {
+        const { under, rerender } = typeOnTop()
+
+        await closeTop(rerender, 'closed')
+        vv.height = VIEWPORT
+        act(() => {
+          vv.dispatchEvent(new Event('resize'))
+        })
+        expect(under).not.toHaveAttribute('data-scroll-drawer-keyboard')
+
+        page(VIEWPORT)
+        expect(under.scrollTop).toBe(MAX)
+        expect(hiddenOf(under)).toBe(`${VIEWPORT - MAX}px`)
+      })
+
+      it('lays it out against the page when the top one unmounts with its field focused', async () => {
+        const { under, rerender } = typeOnTop()
+
+        await closeTop(rerender, 'gone')
+        expect(document.activeElement).toHaveTextContent('Player')
+
+        page(VIEWPORT)
+        expect(under.scrollTop).toBe(MAX)
+        expect(hiddenOf(under)).toBe(`${VIEWPORT - MAX}px`)
+      })
+
+      it('keeps its stop when the page grows back after the wait ran out', async () => {
+        const { under, rerender } = typeOnTop()
+        const short = VIEWPORT - KEYBOARD - TOP_INSET
+
+        await closeTop(rerender, 'closed')
+        act(() => {
+          vi.advanceTimersByTime(BLUR_HOLD_MS + REGROW_WAIT_MS)
+        })
+        settleOn(under, short)
+        expect(under.scrollTop).toBe(short)
+
+        // Chromium moves scrollTop as the page grows and ends that scroll
+        // before the ResizeObserver runs.
+        vv.height = VIEWPORT
+        vi.stubGlobal('innerHeight', VIEWPORT)
+        act(() => {
+          vv.dispatchEvent(new Event('resize'))
+        })
+        settleOn(under, 125)
+        act(() => {
+          for (const cb of observers) cb()
+        })
+        settleOn(under, under.scrollTop)
+
+        expect(under.scrollTop).toBe(MAX)
+        expect(hiddenOf(under)).toBe(`${VIEWPORT - MAX}px`)
+      })
     })
 
     describe('hidden with its own key, the field still focused', () => {

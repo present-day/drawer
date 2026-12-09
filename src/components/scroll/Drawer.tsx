@@ -765,6 +765,21 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       const el = scrollerRef.current
       const s = stopsRef.current
       if (!el || !s || draggingRef.current) return
+      // A page that grows back moves scrollTop and ends that scroll before
+      // the ResizeObserver runs; the nearest of the old stops would be the
+      // wrong one. The stops update holds the stop and settles from there.
+      if (
+        !keyboardRef.current &&
+        regrowRef.current === null &&
+        !closingRef.current &&
+        Math.abs(el.clientHeight - s.viewport) > EDGE_PX
+      ) {
+        const next = resolveStops()
+        if (next && !sameStops(s, next)) {
+          setStops(next)
+          return
+        }
+      }
       const entering = enteringRef.current
       // A field focused mid-entry scrolls itself into view, which stops the
       // entry short of its stop. The keyboard path lifts it to its stop.
@@ -890,6 +905,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       layoutHidden,
       physicalTop,
       pxOfPoint,
+      resolveStops,
       restingTop,
       scrollToIndex,
       setOpen,
