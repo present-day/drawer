@@ -1,6 +1,6 @@
-// Internal build entry, not a public path. Giving the v2 engine its own entry
-// puts it in its own chunk, which a bundler can drop (with `sideEffects`) when
-// an app imports only the scroll engine. See tsup.config.ts.
+// `@present-day/drawer/legacy`. Giving the v2 engine its own entry puts it in
+// its own chunk, which a bundler can drop (with `sideEffects`) when an app
+// imports only the scroll engine. See tsup.config.ts.
 import { SPRING_CONFIG as _SPRING_CONFIG } from './constants'
 import {
   type DrawerContextValue as _DrawerContextValue,

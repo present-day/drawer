@@ -1,9 +1,9 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { defineConfig } from 'tsup'
 
-// Only `index` is public. The others draw chunk boundaries: each engine and
-// the code they share get a chunk of their own, and `index` only re-exports
-// them, so a bundler drops the v2 engine when an app doesn't use
+// `index` and `legacy` are public. The others draw chunk boundaries: each
+// engine and the code they share get a chunk of their own, and `index` only
+// re-exports them, so a bundler drops the v2 engine when an app doesn't use
 // `LegacyDrawer`.
 const ENTRIES = ['index', 'scroll', 'legacy', 'core']
 
@@ -25,9 +25,10 @@ export default defineConfig({
     options.jsx = 'automatic'
   },
   // esbuild emits index.css next to the JS but does not import it; link it so
-  // app bundlers load the styles. It holds both engines' styles.
+  // app bundlers load the styles. index.css holds both engines' styles,
+  // legacy.css the v2 engine's.
   async onSuccess() {
-    for (const name of ['index']) {
+    for (const name of ['index', 'legacy']) {
       for (const [ext, line] of [
         ['mjs', `import "./${name}.css";\n`],
         ['js', `require("./${name}.css");\n`],

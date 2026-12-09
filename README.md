@@ -274,8 +274,10 @@ import {
   LegacyDrawer as Drawer,
   LegacyDrawerContent as DrawerContent,
   LegacyDrawerScrollable as DrawerScrollable,
-} from '@present-day/drawer'
+} from '@present-day/drawer/legacy'
 ```
+
+The `/legacy` entry also has the v2 hooks. The root entry still exports all of them in 3.x, but v4 will drop them from the root, so that only `/legacy` needs `motion`.
 
 ### v1 → v2
 

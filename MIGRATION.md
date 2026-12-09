@@ -116,8 +116,12 @@ import {
   LegacyDrawer as Drawer,
   LegacyDrawerContent as DrawerContent,
   LegacyDrawerScrollable as DrawerScrollable,
-} from '@present-day/drawer'
+} from '@present-day/drawer/legacy'
 ```
+
+The `/legacy` entry also has the v2 hooks (`useDrawerContext`, `useDrawerDrag`,
+`useDrawerSnap`, `SPRING_CONFIG`). The root entry still exports them in 3.x,
+but v4 will drop them from the root, so that only `/legacy` needs `motion`.
 
 `LegacyDrawer` keeps the v2 behavior and the `--drawer-*` variables. The
 scroll-engine-only props above are not available on it.
