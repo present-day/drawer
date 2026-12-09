@@ -1462,10 +1462,10 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       }
       const onTouchEnd = (e: TouchEvent) => {
         const session = sessionRef.current
-        // Already ended by a modeless touch drag on the sheet.
-        if (!session || session.ended) return
         const held = heldEntryRef.current
         heldEntryRef.current = false
+        // Already ended by a modeless touch drag on the sheet.
+        if (!session || session.ended) return
         endSession(session, e, el.scrollTop, keyboardRef.current?.lift ?? 0)
         if (session.started) {
           session.ended = true

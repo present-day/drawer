@@ -1346,6 +1346,38 @@ describe('Drawer (scroll engine)', () => {
       expect(el).toHaveAttribute('data-scroll-drawer-full')
     })
 
+    it('forgets a held slide once a modeless drag ends the touch', async () => {
+      const onAnimationComplete = vi.fn()
+      render(
+        <Drawer
+          open
+          modal={false}
+          ariaLabel="Explore"
+          snapPoints={[120, 420]}
+          defaultSnapPoint={120}
+          onAnimationComplete={onAnimationComplete}
+        >
+          <Drawer.Content>
+            <button type="button">Nearby</button>
+          </Drawer.Content>
+        </Drawer>,
+      )
+      await nextFrame()
+      const el = scroller()
+      const pill = screen.getByRole('button', { name: 'Nearby' })
+      const at = (y: number) => [{ identifier: 1, clientX: 100, clientY: y }]
+      fireEvent.touchStart(pill, { touches: at(700), changedTouches: at(700) })
+      await finishSlides()
+      fireEvent.touchMove(pill, { touches: at(696), changedTouches: at(696) })
+      fireEvent.touchMove(pill, { touches: at(500), changedTouches: at(500) })
+      fireEvent.touchEnd(pill, { touches: [], changedTouches: at(500) })
+      settleAt(420)
+      const settled = onAnimationComplete.mock.calls.length
+      fireEvent.touchStart(el, { touches: at(300), changedTouches: at(300) })
+      fireEvent.touchEnd(el, { touches: [], changedTouches: at(300) })
+      expect(onAnimationComplete).toHaveBeenCalledTimes(settled)
+    })
+
     it('completes only the stop a mid-slide collapse heads for', async () => {
       inFlight()
       const ref = createRef<DrawerRef>()
