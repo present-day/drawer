@@ -427,13 +427,15 @@ describe('Drawer (scroll engine)', () => {
     )
   })
 
-  it('pins a non-dismissible sheet at its lowest stop and ignores Escape', () => {
+  it('pins a non-dismissible sheet at its lowest stop and ignores Escape', async () => {
     const onHeightChange = vi.fn()
     const { onOpenChange } = renderDrawer({
       dismissible: false,
       defaultSnapPoint: 200,
       onHeightChange,
     })
+    await act(() => new Promise<void>((r) => requestAnimationFrame(() => r())))
+    act(() => settleAt(200))
     expect(onHeightChange).toHaveBeenCalledWith(200)
     expect(
       document.querySelector<HTMLElement>('[data-scroll-drawer-spacer]')?.style
@@ -442,6 +444,91 @@ describe('Drawer (scroll engine)', () => {
     expect(scroller().scrollTop).toBe(0)
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
     expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
+  // WebKit doesn't paint an image that loads while a translate animation
+  // moves its layer, so a pinned sheet scrolls in like a dismissible one and
+  // pins itself once it lands.
+  describe('a pinned sheet entering', () => {
+    const nextFrame = () =>
+      act(() => new Promise<void>((r) => requestAnimationFrame(() => r())))
+    const spacerHeight = () =>
+      document.querySelector<HTMLElement>('[data-scroll-drawer-spacer]')?.style
+        .height
+
+    it('starts below the screen and scrolls up to its stop', async () => {
+      renderDrawer({ dismissible: false, defaultSnapPoint: 200 })
+      expect(spacerHeight()).toBe(`${VIEWPORT}px`)
+      expect(scroller().scrollTop).toBe(0)
+      await nextFrame()
+      expect(scrollTo).toHaveBeenLastCalledWith({
+        top: 200,
+        behavior: 'smooth',
+      })
+    })
+
+    it('pins itself at its lowest stop once it lands, without a jump', async () => {
+      renderDrawer({ dismissible: false, defaultSnapPoint: 420 })
+      await nextFrame()
+      act(() => settleAt(420))
+      expect(spacerHeight()).toBe(`${VIEWPORT - 200}px`)
+      expect(scroller().scrollTop).toBe(220)
+      expect(
+        document.querySelector('[data-scroll-drawer-backdrop]'),
+      ).toHaveAttribute('data-scroll-drawer-backdrop-static')
+    })
+
+    it('reports landing once', async () => {
+      const onSnapPointChange = vi.fn()
+      const onAnimationComplete = vi.fn()
+      renderDrawer({
+        dismissible: false,
+        defaultSnapPoint: 420,
+        onSnapPointChange,
+        onAnimationComplete,
+      })
+      await nextFrame()
+      act(() => settleAt(420))
+      // The pin's own scroll write lands as a scroll and scrollend too.
+      act(() => {
+        fireEvent.scroll(scroller())
+        fireEvent(scroller(), new Event('scrollend'))
+      })
+      expect(onSnapPointChange).toHaveBeenCalledTimes(1)
+      expect(onSnapPointChange).toHaveBeenCalledWith(420, 1)
+      expect(onAnimationComplete).toHaveBeenCalledTimes(1)
+    })
+
+    it('goes back up to its lowest stop when a swipe leaves it below', async () => {
+      const { onOpenChange } = renderDrawer({
+        dismissible: false,
+        defaultSnapPoint: 200,
+      })
+      await nextFrame()
+      act(() => settleAt(0))
+      expect(scrollTo).toHaveBeenLastCalledWith({
+        top: 200,
+        behavior: 'smooth',
+      })
+      expect(onOpenChange).not.toHaveBeenCalled()
+    })
+
+    it('opens pinned at once when motion is reduced', () => {
+      const matchMedia = window.matchMedia
+      window.matchMedia = ((query: string) => ({
+        matches: query.includes('reduce'),
+        media: query,
+        addEventListener() {},
+        removeEventListener() {},
+      })) as unknown as typeof window.matchMedia
+      try {
+        renderDrawer({ dismissible: false, defaultSnapPoint: 200 })
+        expect(spacerHeight()).toBe(`${VIEWPORT - 200}px`)
+        expect(scroller().scrollTop).toBe(0)
+      } finally {
+        window.matchMedia = matchMedia
+      }
+    })
   })
 
   it('drives stops from the ref and reports them', () => {
@@ -767,7 +854,7 @@ describe('Drawer (scroll engine)', () => {
     page.remove()
   })
 
-  it('reads the height a pinned sheet moves from against its old stops', () => {
+  it('reads the height a pinned sheet moves from against its old stops', async () => {
     const onAnimationStart = vi.fn()
     const tree = (snapPoints: number[]) => (
       <Drawer
@@ -782,7 +869,8 @@ describe('Drawer (scroll engine)', () => {
       </Drawer>
     )
     const { rerender } = render(tree([100, 300, 700]))
-    settleAt(200)
+    await act(() => new Promise<void>((r) => requestAnimationFrame(() => r())))
+    act(() => settleAt(300))
     onAnimationStart.mockClear()
     rerender(tree([200, 350, 750]))
     expect(onAnimationStart).toHaveBeenCalledWith(300, 350)
@@ -1293,19 +1381,20 @@ describe('Drawer (scroll engine)', () => {
       }
     })
 
-    it('lets a pinned sheet finish its slide', () => {
-      const cancel = vi.fn()
-      const animate = vi.fn(() => ({ cancel }) as unknown as Animation)
-      HTMLElement.prototype.animate = animate
+    it('retargets a pinned entry already scrolling, rather than jumping', async () => {
+      scrollTo.mockImplementation(() => {})
       try {
         const props = { dismissible: false, defaultSnapPoint: 200 }
         const { rerender } = render(tree([200, 420], props))
-        expect(animate).toHaveBeenCalled()
-        rerender(tree([250, 420], props))
-        expect(cancel).not.toHaveBeenCalled()
+        await frame()
+        rerender(tree([250, 420], { ...props, defaultSnapPoint: 250 }))
+        expect(scrollTo).toHaveBeenLastCalledWith({
+          top: 250,
+          behavior: 'smooth',
+        })
+        expect(scroller().scrollTop).toBe(0)
       } finally {
-        // @ts-expect-error happy-dom has no animate
-        delete HTMLElement.prototype.animate
+        scrollTo.mockImplementation(jump)
       }
     })
   })
@@ -2613,9 +2702,13 @@ describe('Drawer (scroll engine)', () => {
         expect(onOpenChange).not.toHaveBeenCalled()
       })
 
-      it('stays put when not dismissible, at the lowest stop', () => {
+      it('stays put when not dismissible, at the lowest stop', async () => {
         const { onOpenChange } = renderDrawer({ dismissible: false })
-        // Not dismissible, the lowest stop is scrollTop 0.
+        await act(
+          () => new Promise<void>((r) => requestAnimationFrame(() => r())),
+        )
+        act(() => settleAt(420))
+        // Pinned, the lowest stop is scrollTop 0.
         settleAt(0)
         keyboard(KEYBOARD)
         expect(scroller().scrollTop).toBe(KEYBOARD)
