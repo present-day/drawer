@@ -797,6 +797,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
           return
         }
       }
+      const aimed = aimRef.current
       enteringRef.current = null
       aimRef.current = null
       movingRef.current = false
@@ -854,11 +855,17 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
         return
       }
       const pos = positionsOf(s)
-      const index = nearestIndex(restingTop(el), pos)
+      // A scroll that ends short of its stop while the lift waits (the page
+      // resizing under the keyboard snap cuts it off) still goes there.
+      const index =
+        kb?.pending && aimed !== null && aimed >= 0 && aimed < pos.length
+          ? aimed
+          : nearestIndex(restingTop(el), pos)
       if (kb?.pending) {
         kb.pending = false
         const lifted = physicalTop(pos[index] ?? 0)
         if (Math.abs(el.scrollTop - lifted) > EDGE_PX) {
+          aimRef.current = index
           scrollToTop(el, lifted)
           return
         }

@@ -2282,6 +2282,53 @@ describe('Drawer (scroll engine)', () => {
         }
       })
 
+      it('heads for the stop a keyboard snap asked for when a scroll cuts the entry short', async () => {
+        vi.useRealTimers()
+        inFlight()
+        const ref = createRef<DrawerRef>()
+        let wasOpen = false
+        renderDrawer(
+          {
+            snapPoints: [0.5, 1, 'screen'],
+            defaultSnapPoint: 1,
+            onViewportChange: (vp: ViewportInfo) => {
+              if (vp.isKeyboardOpen && !wasOpen) ref.current?.snapTo('screen')
+              wasOpen = vp.isKeyboardOpen
+            },
+          },
+          ref,
+        )
+        const el = scroller()
+        await waitFor(() =>
+          expect(scrollTo).toHaveBeenLastCalledWith(
+            expect.objectContaining({ top: VIEWPORT - TOP_INSET }),
+          ),
+        )
+        el.scrollTop = 300
+        fireEvent.scroll(el)
+        act(() => screen.getByRole('textbox', { name: 'Search' }).focus())
+        keyboard(KEYBOARD)
+        expect(scrollTo).toHaveBeenLastCalledWith(
+          expect.objectContaining({ top: VIEWPORT }),
+        )
+
+        // The page resizing under it stops the snap partway.
+        pendingTop = null
+        el.scrollTop = 500
+        fireEvent.scroll(el)
+        fireEvent(el, new Event('scrollend'))
+        expect(scrollTo).toHaveBeenLastCalledWith(
+          expect.objectContaining({ top: VIEWPORT }),
+        )
+        keyboard(KEYBOARD)
+        expect(el.scrollTop).toBe(500)
+
+        finishScroll()
+        fireEvent.scroll(el)
+        fireEvent(el, new Event('scrollend'))
+        expect(ref.current?.getActiveSnapPoint()).toBe('screen')
+      })
+
       it('lets a whole-screen stop reach the safe area, not under the status bar', () => {
         const SAFE_TOP = 47
         const computed = window.getComputedStyle
