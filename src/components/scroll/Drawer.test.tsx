@@ -564,6 +564,43 @@ describe('Drawer (scroll engine)', () => {
       }
     })
 
+    it('fades its backdrop out when closed before it lands', async () => {
+      const animate = vi.fn(
+        (_keyframes: unknown, _options?: unknown) =>
+          ({
+            cancel() {},
+            finished: new Promise(() => {}),
+          }) as unknown as Animation,
+      )
+      HTMLElement.prototype.animate =
+        animate as unknown as typeof HTMLElement.prototype.animate
+      try {
+        const tree = (open: boolean) => (
+          <Drawer
+            open={open}
+            dismissible={false}
+            ariaLabel="Sheet"
+            snapPoints={[200, 420]}
+            defaultSnapPoint={200}
+          >
+            <Drawer.Content />
+          </Drawer>
+        )
+        const { rerender } = render(tree(true))
+        await nextFrame()
+        scroller().scrollTop = 120
+        animate.mockClear()
+        rerender(tree(false))
+        const backdrop = document.querySelector('[data-scroll-drawer-backdrop]')
+        expect(animate.mock.contexts).toContain(backdrop)
+        const keyframes = animate.mock.calls[0]?.[0] as Keyframe[]
+        expect(keyframes[keyframes.length - 1]).toEqual({ opacity: 0 })
+      } finally {
+        // @ts-expect-error happy-dom has no animate
+        delete HTMLElement.prototype.animate
+      }
+    })
+
     it('lets the drawers behind grow back when closed before it lands', async () => {
       const tree = (front: boolean) => (
         <>

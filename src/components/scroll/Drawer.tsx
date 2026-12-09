@@ -1658,9 +1658,20 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       latest.current.onAnimationStart?.(visibleHeight(), 0)
       aimRef.current = -1
       scrollToTop(el, 0)
+      // A pinned backdrop's scroll timeline bottoms out at its minimum dim,
+      // which would vanish in one frame on unmount; fade it out instead.
+      const backdrop = pinned ? backdropRef.current : null
+      const fade =
+        backdrop && typeof backdrop.animate === 'function'
+          ? backdrop.animate(
+              [{ opacity: getComputedStyle(backdrop).opacity }, { opacity: 0 }],
+              FADE_TIMING,
+            )
+          : null
       const timer = setTimeout(() => setMounted(false), CLOSE_FALLBACK_MS)
       return () => {
         clearTimeout(timer)
+        fade?.cancel()
         // Reopened before it went: back into the stack it left.
         if (pinned && openRef.current && !stackRef.current) {
           joinStackRef.current?.()
