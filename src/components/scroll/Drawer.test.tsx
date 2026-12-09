@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useDrawerKeyboardSnapMobile } from '../../hooks/useDrawerKeyboardSnapMobile'
+import { BLUR_HOLD_MS } from '../../hooks/useVisualViewport'
 import type {
   DrawerProps,
   DrawerRef,
@@ -3055,6 +3056,110 @@ describe('Drawer (scroll engine)', () => {
       apply(FRAMES[rest])
       expect(el).not.toHaveAttribute('data-scroll-drawer-keyboard')
       expect(el.scrollTop).toBe(LAYOUT - TOP_INSET)
+    })
+  })
+
+  describe('Android WebView keyboard, which shrinks the page with it', () => {
+    const KEYBOARD = 300
+    let vv: EventTarget & { height: number; offsetTop: number }
+    let observers: (() => void)[]
+    let restoreBox: () => void
+
+    /** The WebView resizes: innerHeight and the visual viewport move together. */
+    const page = (height: number) => {
+      vv.height = height
+      vi.stubGlobal('innerHeight', height)
+      act(() => {
+        vv.dispatchEvent(new Event('resize'))
+        for (const cb of observers) cb()
+      })
+    }
+    const openWithKeyboard = () => {
+      render(
+        <Drawer
+          open
+          onOpenChange={() => {}}
+          ariaLabel="Sheet"
+          snapPoints={[200, 420]}
+        >
+          <Drawer.Content>
+            <Drawer.Scrollable>
+              <input aria-label="Search" />
+              <button type="button">Player</button>
+            </Drawer.Scrollable>
+          </Drawer.Content>
+        </Drawer>,
+      )
+      settleAt(420)
+      act(() => screen.getByRole('textbox', { name: 'Search' }).focus())
+      page(VIEWPORT - KEYBOARD)
+    }
+    /** A tap's pointerdown moves focus to the row; its click lands after. */
+    const tapRow = async () => {
+      await act(async () => {
+        screen.getByRole('button', { name: 'Player' }).focus()
+        await Promise.resolve()
+      })
+    }
+
+    beforeEach(() => {
+      vv = Object.assign(new EventTarget(), { height: VIEWPORT, offsetTop: 0 })
+      vi.stubGlobal('visualViewport', vv)
+      vi.stubGlobal('innerHeight', VIEWPORT)
+      vi.stubGlobal('innerWidth', 412)
+      vi.stubGlobal('navigator', { ...navigator, maxTouchPoints: 5 })
+      observers = []
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(cb: () => void) {
+            observers.push(cb)
+          }
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        },
+      )
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this.hasAttribute('data-scroll-drawer') ? innerHeight : 0
+        },
+      })
+      restoreBox = stubSheetBox(VIEWPORT)
+    })
+
+    afterEach(() => {
+      restoreBox()
+      vi.unstubAllGlobals()
+    })
+
+    it('keeps the sheet still when a tap off the field blurs it before the keyboard hides', async () => {
+      openWithKeyboard()
+      const el = scroller()
+      const lifted = el.scrollTop
+      expect(lifted).toBeGreaterThan(420)
+
+      await tapRow()
+      expect(document.activeElement).toHaveTextContent('Player')
+      expect(el.scrollTop).toBe(lifted)
+
+      page(VIEWPORT)
+      expect(el.scrollTop).toBe(420)
+      expect(hidden()).toBe(`${VIEWPORT - 420}px`)
+    })
+
+    it('lays the content out again when the page grows back after the keyboard read closed', async () => {
+      openWithKeyboard()
+      await tapRow()
+      // No resize within the wait: read closed against the short page.
+      act(() => {
+        vi.advanceTimersByTime(BLUR_HOLD_MS)
+      })
+      expect(scroller().scrollTop).toBe(420)
+
+      page(VIEWPORT)
+      expect(hidden()).toBe(`${VIEWPORT - 420}px`)
     })
   })
 

@@ -1403,7 +1403,20 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
         const current = stopsRef.current
         const typing = !!keyboardRef.current
         const next = resolveStops(typing ? current?.viewport : undefined)
-        if (!next || sameStops(current, next)) return
+        if (!next) return
+        if (sameStops(current, next)) {
+          // The layout was written against the scroller's old height: a page
+          // that grows back after the keyboard read closed would otherwise
+          // keep its content covered by the fill until a drag.
+          const resting =
+            aimRef.current === null &&
+            !movingRef.current &&
+            enteringRef.current === null &&
+            lastIndexRef.current !== null &&
+            !dragActive()
+          if (resting) layoutHidden(el)
+          return
+        }
         // Content that shrinks while the keyboard is up (a cleared
         // query) mustn't pull the field away mid-typing. It
         // re-resolves when the keyboard hides and the scroller resizes.
@@ -1451,6 +1464,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       blurHiddenField,
       dragActive,
       layoutAhead,
+      layoutHidden,
       observeContent,
     ])
 
