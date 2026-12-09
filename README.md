@@ -308,7 +308,10 @@ bun run storybook   # http://localhost:6006 (toolbar: Theme)
 bun run test
 bun run build
 bun run demo:build   # demo/dist, an on-device frame-rate comparison of Drawer and LegacyDrawer
+bun run test:paint:ios   # macOS + Xcode, with Storybook running: records the iOS Simulator
 ```
+
+**Checking iOS paint:** `bun run test:paint:ios` opens the *Footer + long list (loop)* story in the iOS Simulator, records each variant, and fails if any frame shows the sheet's list, row photos or footer unpainted. Pass story args to check one variant, for example `bun run test:paint:ios -- "dismissible:!false;photos:!true"`. Playwright's WebKit doesn't reproduce iOS Safari's paint bugs during sheet animations, so this is the check for them; it isn't run in CI.
 
 **Testing on a phone:** The drawer portals to `document.body` and positions itself with `position: fixed` against `window.visualViewport`, so the Storybook manager UI (which renders stories in an iframe inside its own chrome) does not reproduce real mobile behavior such as the soft keyboard. Instead, open a story's standalone URL, `iframe.html?id=<story-id>`, on the phone (for example, https://present-day.github.io/drawer/iframe.html?id=drawer--auto-search-keyboard). Stories open the drawer on load and render an in-page event log, and story IDs are shown in the Storybook URL as `?path=/story/<story-id>`.
 
