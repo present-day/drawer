@@ -546,6 +546,54 @@ describe('Drawer (scroll engine)', () => {
       expect(onAnimationComplete).not.toHaveBeenCalled()
     })
 
+    it('fades its backdrop in from nothing, as the old slide did', () => {
+      const animate = vi.fn(
+        (_keyframes: unknown, _options?: unknown) =>
+          ({ cancel() {} }) as unknown as Animation,
+      )
+      HTMLElement.prototype.animate =
+        animate as unknown as typeof HTMLElement.prototype.animate
+      try {
+        renderDrawer({ dismissible: false, defaultSnapPoint: 200 })
+        const backdrop = document.querySelector('[data-scroll-drawer-backdrop]')
+        expect(animate.mock.contexts).toContain(backdrop)
+        expect(animate.mock.calls[0]?.[0]).toEqual([{ opacity: 0, offset: 0 }])
+      } finally {
+        // @ts-expect-error happy-dom has no animate
+        delete HTMLElement.prototype.animate
+      }
+    })
+
+    it('lets the drawers behind grow back when closed before it lands', async () => {
+      const tree = (front: boolean) => (
+        <>
+          <Drawer open stack ariaLabel="Behind" snapPoints={[420]}>
+            <Drawer.Content />
+          </Drawer>
+          <Drawer
+            open={front}
+            stack
+            dismissible={false}
+            ariaLabel="Front"
+            snapPoints={[200, 420]}
+            defaultSnapPoint={200}
+          >
+            <Drawer.Content />
+          </Drawer>
+        </>
+      )
+      const { rerender } = render(tree(false))
+      rerender(tree(true))
+      await nextFrame()
+      const [behind, front] = document.querySelectorAll<HTMLElement>(
+        '[data-scroll-drawer]',
+      )
+      expect(behind?.style.getPropertyValue('animation-name')).not.toBe('')
+      ;(front as HTMLElement).scrollTop = 120
+      rerender(tree(false))
+      expect(behind?.style.getPropertyValue('animation-name')).toBe('')
+    })
+
     it('recedes the drawers behind on a timer, before and after it lands', async () => {
       vi.stubGlobal('CSS', { supports: () => true })
       try {

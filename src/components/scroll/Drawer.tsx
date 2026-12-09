@@ -378,8 +378,11 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
     const settleRef = useRef<(() => void) | null>(null)
     /** Writes the backdrop's opacity where scroll timelines can't. */
     const paintBackdropRef = useRef<(() => void) | null>(null)
-    /** The opening frame; `frame` is 0 once it has run. */
-    const entryRef = useRef<{ frame: number } | null>(null)
+    /** The opening frame, `frame` 0 once it has run, and the backdrop's fade-in. */
+    const entryRef = useRef<{
+      frame: number
+      fade: Animation | null
+    } | null>(null)
     /**
      * A pinned sheet scrolling in. WebKit doesn't paint an image that loads
      * while a translate animation moves its layer, so a pinned sheet enters
@@ -1337,6 +1340,19 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       // Synchronously, so chrome positioned against the sheet is right on
       // first paint rather than one frame late.
       latest.current.onHeightChange?.(visibleHeight())
+      // A pinned backdrop rests at its minimum dim, which its scroll timeline
+      // starts at; fade it in from nothing instead. No end keyframe: it eases
+      // into whatever the timeline says.
+      const backdropEl = backdropRef.current
+      const fade =
+        unpinnedRef.current &&
+        backdropEl &&
+        typeof backdropEl.animate === 'function'
+          ? backdropEl.animate([{ opacity: 0, offset: 0 }], {
+              duration: 300,
+              easing: 'ease-out',
+            })
+          : null
 
       const frame = requestAnimationFrame(() => {
         if (entryRef.current) entryRef.current.frame = 0
@@ -1364,7 +1380,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
           settle()
         }
       })
-      entryRef.current = { frame }
+      entryRef.current = { frame, fade }
     }, [
       stops,
       settle,
@@ -1388,6 +1404,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
         entryRef.current = null
         if (!entry) return
         cancelAnimationFrame(entry.frame)
+        entry.fade?.cancel()
       }
     }, [mounted])
 
@@ -1611,14 +1628,18 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
         setMounted(false)
         return
       }
+      const pinned = !(latest.current.dismissible ?? true)
+      if (pinned) {
+        // A pinned sheet's recede behind it runs on a timer, not its scroll,
+        // so the drawers behind would hold it until unmount; leave the stack
+        // now so they grow back as it goes.
+        stackRef.current?.leave()
+        stackRef.current = null
+      }
       // Until it lands, a pinned sheet is laid out to scroll, so it scrolls
       // back down like a dismissible one rather than sliding out from under
       // its own entry scroll.
-      if (!(latest.current.dismissible ?? true) && !unpinnedRef.current) {
-        // Nothing scrolls, so the drawers behind would hold their recede
-        // until unmount; leave the stack now so they grow back with the slide.
-        stackRef.current?.leave()
-        stackRef.current = null
+      if (pinned && !unpinnedRef.current) {
         let left = false
         const cancel = slideOut(el, backdropRef.current, () => {
           left = true
@@ -1638,7 +1659,13 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       aimRef.current = -1
       scrollToTop(el, 0)
       const timer = setTimeout(() => setMounted(false), CLOSE_FALLBACK_MS)
-      return () => clearTimeout(timer)
+      return () => {
+        clearTimeout(timer)
+        // Reopened before it went: back into the stack it left.
+        if (pinned && openRef.current && !stackRef.current) {
+          joinStackRef.current?.()
+        }
+      }
     }, [open, mounted, scrollToIndex, targetIndex, visibleHeight])
 
     const lastActiveRef = useRef(activeSnapPoint)

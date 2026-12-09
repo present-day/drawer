@@ -33,9 +33,7 @@ export const SCROLL_DRAWER_CSS = `
 [data-scroll-drawer-root] { timeline-scope: --scroll-drawer; }
 /* A pinned sheet's lowest stop is scroll progress 0, which would leave a modal with no dim at all. */
 :where([data-scroll-drawer-root][data-scroll-drawer-pinned]) { --scroll-drawer-backdrop-min: 0.4; }
-/* Until it lands, a pinned sheet scrolls in from below the screen as a
-   dismissible one does: dimming from nothing, with a closed position to start from. */
-:where([data-scroll-drawer-root][data-scroll-drawer-entering]) { --scroll-drawer-backdrop-min: 0; }
+/* Until it lands, a pinned sheet scrolls in from below the screen, from a closed position as a dismissible one does. */
 [data-scroll-drawer-entering] [data-scroll-drawer-spacer] { scroll-snap-align: start; }
 [data-scroll-drawer-backdrop] { position: fixed; inset: 0; z-index: 50; pointer-events: none; }
 :where([data-scroll-drawer-backdrop]) { background: rgb(0 0 0 / 0.5); opacity: min(var(--scroll-drawer-backdrop-min, 0), var(--scroll-drawer-backdrop-max, 1)); }
