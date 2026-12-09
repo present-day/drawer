@@ -823,6 +823,17 @@ describe('Drawer (scroll engine)', () => {
     outside.remove()
   })
 
+  it('takes taps when a modal opened over it turned them off on the body', () => {
+    // A Radix modal (Dialog, Sheet, AlertDialog) sets this while it is open.
+    document.body.style.pointerEvents = 'none'
+    try {
+      renderDrawer()
+      expect(getComputedStyle(scroller()).pointerEvents).toBe('auto')
+    } finally {
+      document.body.style.pointerEvents = ''
+    }
+  })
+
   it('moves focus into a modal sheet without trapping it when focusTrap is off', () => {
     const outside = document.createElement('button')
     document.body.appendChild(outside)
