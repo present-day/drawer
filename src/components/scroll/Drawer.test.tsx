@@ -17,7 +17,7 @@ import type {
   ViewportInfo,
 } from '../../types'
 import { getLockCount } from '../../utils'
-import { Drawer } from './Drawer'
+import { Drawer, REGROW_WAIT_MS } from './Drawer'
 import { nearestIndex, writeBackdropOpacity } from './geometry'
 
 const VIEWPORT = 900
@@ -3160,6 +3160,80 @@ describe('Drawer (scroll engine)', () => {
 
       page(VIEWPORT)
       expect(hidden()).toBe(`${VIEWPORT - 420}px`)
+    })
+
+    describe('hidden with its own key, the field still focused', () => {
+      /** The visual viewport reports the full height before the page grows. */
+      const visualFirst = (height: number) => {
+        vv.height = height
+        act(() => {
+          vv.dispatchEvent(new Event('resize'))
+        })
+      }
+      const resized = () => {
+        act(() => {
+          for (const cb of observers) cb()
+        })
+      }
+
+      it('lays the content out against the page once it grows back', () => {
+        openWithKeyboard()
+        const field = screen.getByRole('textbox', { name: 'Search' })
+
+        visualFirst(VIEWPORT)
+        expect(scroller()).not.toHaveAttribute('data-scroll-drawer-keyboard')
+        expect(document.activeElement).toBe(field)
+
+        page(VIEWPORT)
+        expect(scroller().scrollTop).toBe(420)
+        expect(hidden()).toBe(`${VIEWPORT - 420}px`)
+      })
+
+      it('keeps its stop when the scroller resizes before the page grows back', () => {
+        render(
+          <Drawer
+            open
+            onOpenChange={() => {}}
+            ariaLabel="Sheet"
+            snapPoints={[0.5, 1]}
+            defaultSnapPoint={1}
+          >
+            <Drawer.Content>
+              <input aria-label="Search" />
+            </Drawer.Content>
+          </Drawer>,
+        )
+        const max = VIEWPORT - TOP_INSET
+        settleAt(max)
+        act(() => screen.getByRole('textbox', { name: 'Search' }).focus())
+        page(VIEWPORT - KEYBOARD)
+
+        visualFirst(VIEWPORT)
+        // Unstyled, the scroller goes from the visual viewport's height to
+        // the page's, which may differ by a few px.
+        resized()
+        expect(scroller().scrollTop).toBe(max)
+
+        page(VIEWPORT)
+        settleAt(scroller().scrollTop)
+        expect(scroller().scrollTop).toBe(max)
+        expect(hidden()).toBe(`${VIEWPORT - max}px`)
+      })
+
+      it('measures the page as it is if it never grows back', () => {
+        renderDrawer({ snapPoints: [0.5, 1], defaultSnapPoint: 1 })
+        const max = VIEWPORT - TOP_INSET
+        settleAt(max)
+        act(() => screen.getByRole('textbox', { name: 'Search' }).focus())
+        page(VIEWPORT - KEYBOARD)
+
+        visualFirst(VIEWPORT)
+        act(() => {
+          vi.advanceTimersByTime(REGROW_WAIT_MS)
+        })
+        settleAt(scroller().scrollTop)
+        expect(scroller().scrollTop).toBe(VIEWPORT - KEYBOARD - TOP_INSET)
+      })
     })
   })
 
