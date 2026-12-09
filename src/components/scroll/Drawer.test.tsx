@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useDrawerKeyboardSnapMobile } from '../../hooks/useDrawerKeyboardSnapMobile'
+import { BLUR_HOLD_MS } from '../../hooks/useVisualViewport'
 import type {
   DrawerProps,
   DrawerRef,
@@ -16,7 +17,7 @@ import type {
   ViewportInfo,
 } from '../../types'
 import { getLockCount } from '../../utils'
-import { Drawer } from './Drawer'
+import { Drawer, REGROW_WAIT_MS } from './Drawer'
 import { nearestIndex, writeBackdropOpacity } from './geometry'
 
 const VIEWPORT = 900
@@ -112,6 +113,38 @@ function renderDrawer(
   )
   return { onOpenChange, ...utils }
 }
+
+/** A drawer with a row that opened one with a field on top of it. */
+const Stack = ({ top }: { top: 'open' | 'closed' | 'gone' }) => (
+  <>
+    <Drawer
+      open
+      stack
+      onOpenChange={() => {}}
+      ariaLabel="Edit match"
+      snapPoints={[0.5, 1]}
+      defaultSnapPoint={1}
+    >
+      <Drawer.Content>
+        <button type="button">Player</button>
+      </Drawer.Content>
+    </Drawer>
+    {top === 'gone' ? null : (
+      <Drawer
+        open={top === 'open'}
+        stack
+        onOpenChange={() => {}}
+        ariaLabel="Edit player"
+        snapPoints={[0.5, 1]}
+        defaultSnapPoint={1}
+      >
+        <Drawer.Content>
+          <input aria-label="Search" />
+        </Drawer.Content>
+      </Drawer>
+    )}
+  </>
+)
 
 describe('scroll engine geometry', () => {
   it('picks the nearest position', () => {
@@ -3055,6 +3088,291 @@ describe('Drawer (scroll engine)', () => {
       apply(FRAMES[rest])
       expect(el).not.toHaveAttribute('data-scroll-drawer-keyboard')
       expect(el.scrollTop).toBe(LAYOUT - TOP_INSET)
+    })
+  })
+
+  describe('Android WebView keyboard, which shrinks the page with it', () => {
+    const KEYBOARD = 300
+    let vv: EventTarget & { height: number; offsetTop: number }
+    let observers: (() => void)[]
+    let restoreBox: () => void
+
+    /** The WebView resizes: innerHeight and the visual viewport move together. */
+    const page = (height: number) => {
+      vv.height = height
+      vi.stubGlobal('innerHeight', height)
+      act(() => {
+        vv.dispatchEvent(new Event('resize'))
+        for (const cb of observers) cb()
+      })
+    }
+    const openWithKeyboard = () => {
+      render(
+        <Drawer
+          open
+          onOpenChange={() => {}}
+          ariaLabel="Sheet"
+          snapPoints={[200, 420]}
+        >
+          <Drawer.Content>
+            <Drawer.Scrollable>
+              <input aria-label="Search" />
+              <button type="button">Player</button>
+            </Drawer.Scrollable>
+          </Drawer.Content>
+        </Drawer>,
+      )
+      settleAt(420)
+      act(() => screen.getByRole('textbox', { name: 'Search' }).focus())
+      page(VIEWPORT - KEYBOARD)
+    }
+    /** A tap's pointerdown moves focus to the row; its click lands after. */
+    const tapRow = async () => {
+      await act(async () => {
+        screen.getByRole('button', { name: 'Player' }).focus()
+        await Promise.resolve()
+      })
+    }
+
+    beforeEach(() => {
+      vv = Object.assign(new EventTarget(), { height: VIEWPORT, offsetTop: 0 })
+      vi.stubGlobal('visualViewport', vv)
+      vi.stubGlobal('innerHeight', VIEWPORT)
+      vi.stubGlobal('innerWidth', 412)
+      vi.stubGlobal('navigator', { ...navigator, maxTouchPoints: 5 })
+      observers = []
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(cb: () => void) {
+            observers.push(cb)
+          }
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        },
+      )
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this.hasAttribute('data-scroll-drawer') ? innerHeight : 0
+        },
+      })
+      restoreBox = stubSheetBox(VIEWPORT)
+    })
+
+    afterEach(() => {
+      restoreBox()
+      vi.unstubAllGlobals()
+    })
+
+    it('keeps the sheet still when a tap off the field blurs it before the keyboard hides', async () => {
+      openWithKeyboard()
+      const el = scroller()
+      const lifted = el.scrollTop
+      expect(lifted).toBeGreaterThan(420)
+
+      await tapRow()
+      expect(document.activeElement).toHaveTextContent('Player')
+      expect(el.scrollTop).toBe(lifted)
+
+      page(VIEWPORT)
+      expect(el.scrollTop).toBe(420)
+      expect(hidden()).toBe(`${VIEWPORT - 420}px`)
+    })
+
+    it('lays the content out again when the page grows back after the keyboard read closed', async () => {
+      openWithKeyboard()
+      await tapRow()
+      // No resize within the wait: read closed against the short page.
+      act(() => {
+        vi.advanceTimersByTime(BLUR_HOLD_MS)
+      })
+      expect(scroller().scrollTop).toBe(420)
+
+      page(VIEWPORT)
+      expect(hidden()).toBe(`${VIEWPORT - 420}px`)
+    })
+
+    describe('a drawer left open under the one with the field', () => {
+      const MAX = VIEWPORT - TOP_INSET
+      const scrollers = () => [
+        ...document.querySelectorAll<HTMLElement>('[data-scroll-drawer]'),
+      ]
+      const settleOn = (el: HTMLElement, top: number) => {
+        el.scrollTop = top
+        fireEvent.scroll(el)
+        fireEvent(el, new Event('scrollend'))
+        act(() => {
+          vi.advanceTimersByTime(200)
+        })
+      }
+      const hiddenOf = (el: HTMLElement) =>
+        el.style.getPropertyValue('--scroll-drawer-hidden')
+
+      /** Opens the top drawer from a row of the one under it and types in it. */
+      const typeOnTop = () => {
+        const utils = render(<Stack top="closed" />)
+        const under = scrollers()[0] as HTMLElement
+        settleOn(under, MAX)
+        act(() => screen.getByRole('button', { name: 'Player' }).focus())
+        utils.rerender(<Stack top="open" />)
+        settleOn(scrollers()[1] as HTMLElement, MAX)
+        act(() => screen.getByRole('textbox', { name: 'Search' }).focus())
+        page(VIEWPORT - KEYBOARD)
+        expect(under).toHaveAttribute('data-scroll-drawer-keyboard')
+        return { under, ...utils }
+      }
+      const closeTop = async (
+        rerender: (ui: React.ReactElement) => void,
+        how: 'closed' | 'gone',
+      ) => {
+        await act(async () => {
+          rerender(<Stack top={how} />)
+          await Promise.resolve()
+        })
+        const top = scrollers()[1]
+        if (top) settleOn(top, 0)
+      }
+
+      it('lays it out against the page when the top one closes before the page grows back', async () => {
+        const { under, rerender } = typeOnTop()
+
+        await closeTop(rerender, 'closed')
+        expect(document.activeElement).toHaveTextContent('Player')
+
+        page(VIEWPORT)
+        expect(under.scrollTop).toBe(MAX)
+        expect(hiddenOf(under)).toBe(`${VIEWPORT - MAX}px`)
+      })
+
+      it('lays it out against the page when the visual viewport grows back first', async () => {
+        const { under, rerender } = typeOnTop()
+
+        await closeTop(rerender, 'closed')
+        vv.height = VIEWPORT
+        act(() => {
+          vv.dispatchEvent(new Event('resize'))
+        })
+        expect(under).not.toHaveAttribute('data-scroll-drawer-keyboard')
+
+        page(VIEWPORT)
+        expect(under.scrollTop).toBe(MAX)
+        expect(hiddenOf(under)).toBe(`${VIEWPORT - MAX}px`)
+      })
+
+      it('lays it out against the page when the top one unmounts with its field focused', async () => {
+        const { under, rerender } = typeOnTop()
+
+        await closeTop(rerender, 'gone')
+        expect(document.activeElement).toHaveTextContent('Player')
+
+        page(VIEWPORT)
+        expect(under.scrollTop).toBe(MAX)
+        expect(hiddenOf(under)).toBe(`${VIEWPORT - MAX}px`)
+      })
+
+      it('keeps its stop when the page grows back after the wait ran out', async () => {
+        const { under, rerender } = typeOnTop()
+        const short = VIEWPORT - KEYBOARD - TOP_INSET
+
+        await closeTop(rerender, 'closed')
+        act(() => {
+          vi.advanceTimersByTime(BLUR_HOLD_MS + REGROW_WAIT_MS)
+        })
+        settleOn(under, short)
+        expect(under.scrollTop).toBe(short)
+
+        // Chromium moves scrollTop as the page grows and ends that scroll
+        // before the ResizeObserver runs.
+        vv.height = VIEWPORT
+        vi.stubGlobal('innerHeight', VIEWPORT)
+        act(() => {
+          vv.dispatchEvent(new Event('resize'))
+        })
+        settleOn(under, 125)
+        act(() => {
+          for (const cb of observers) cb()
+        })
+        settleOn(under, under.scrollTop)
+
+        expect(under.scrollTop).toBe(MAX)
+        expect(hiddenOf(under)).toBe(`${VIEWPORT - MAX}px`)
+      })
+    })
+
+    describe('hidden with its own key, the field still focused', () => {
+      /** The visual viewport reports the full height before the page grows. */
+      const visualFirst = (height: number) => {
+        vv.height = height
+        act(() => {
+          vv.dispatchEvent(new Event('resize'))
+        })
+      }
+      const resized = () => {
+        act(() => {
+          for (const cb of observers) cb()
+        })
+      }
+
+      it('lays the content out against the page once it grows back', () => {
+        openWithKeyboard()
+        const field = screen.getByRole('textbox', { name: 'Search' })
+
+        visualFirst(VIEWPORT)
+        expect(scroller()).not.toHaveAttribute('data-scroll-drawer-keyboard')
+        expect(document.activeElement).toBe(field)
+
+        page(VIEWPORT)
+        expect(scroller().scrollTop).toBe(420)
+        expect(hidden()).toBe(`${VIEWPORT - 420}px`)
+      })
+
+      it('keeps its stop when the scroller resizes before the page grows back', () => {
+        render(
+          <Drawer
+            open
+            onOpenChange={() => {}}
+            ariaLabel="Sheet"
+            snapPoints={[0.5, 1]}
+            defaultSnapPoint={1}
+          >
+            <Drawer.Content>
+              <input aria-label="Search" />
+            </Drawer.Content>
+          </Drawer>,
+        )
+        const max = VIEWPORT - TOP_INSET
+        settleAt(max)
+        act(() => screen.getByRole('textbox', { name: 'Search' }).focus())
+        page(VIEWPORT - KEYBOARD)
+
+        visualFirst(VIEWPORT)
+        // Unstyled, the scroller goes from the visual viewport's height to
+        // the page's, which may differ by a few px.
+        resized()
+        expect(scroller().scrollTop).toBe(max)
+
+        page(VIEWPORT)
+        settleAt(scroller().scrollTop)
+        expect(scroller().scrollTop).toBe(max)
+        expect(hidden()).toBe(`${VIEWPORT - max}px`)
+      })
+
+      it('measures the page as it is if it never grows back', () => {
+        renderDrawer({ snapPoints: [0.5, 1], defaultSnapPoint: 1 })
+        const max = VIEWPORT - TOP_INSET
+        settleAt(max)
+        act(() => screen.getByRole('textbox', { name: 'Search' }).focus())
+        page(VIEWPORT - KEYBOARD)
+
+        visualFirst(VIEWPORT)
+        act(() => {
+          vi.advanceTimersByTime(REGROW_WAIT_MS)
+        })
+        settleAt(scroller().scrollTop)
+        expect(scroller().scrollTop).toBe(VIEWPORT - KEYBOARD - TOP_INSET)
+      })
     })
   })
 

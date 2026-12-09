@@ -6,7 +6,7 @@ import {
   setVisualViewportSize,
   testVisualViewport,
 } from '../test/vv-mock'
-import { useVisualViewport } from './useVisualViewport'
+import { BLUR_HOLD_MS, useVisualViewport } from './useVisualViewport'
 
 describe('useVisualViewport', () => {
   it('exposes size from visual viewport after resize and reports keyboard height', async () => {
@@ -230,50 +230,109 @@ describe('useVisualViewport', () => {
       expect(result.current.isKeyboardOpen).toBe(false)
     })
 
-    it('reads the keyboard closed once the field blurs, with no viewport event', async () => {
-      const onViewportChange = vi.fn()
-      const { result } = renderHook(() =>
-        useVisualViewport({ onViewportChange }),
-      )
-      act(() => {
-        field.focus()
-        setInnerHeight(392)
-        setVisualViewportSize(392, 303)
-      })
-      expect(result.current.isKeyboardOpen).toBe(true)
-      onViewportChange.mockClear()
-      await act(async () => {
-        field.blur()
-        await Promise.resolve()
-      })
-      expect(result.current.isKeyboardOpen).toBe(false)
-      expect(onViewportChange).toHaveBeenCalledTimes(1)
-      // Focus that changes nothing reports nothing.
-      const other = document.createElement('button')
-      document.body.append(other)
-      await act(async () => {
-        other.focus()
-        await Promise.resolve()
-      })
-      other.remove()
-      expect(onViewportChange).toHaveBeenCalledTimes(1)
+    it('reads the keyboard closed once the field blurs and no viewport event follows', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        const onViewportChange = vi.fn()
+        const { result } = renderHook(() =>
+          useVisualViewport({ onViewportChange }),
+        )
+        act(() => {
+          field.focus()
+          setInnerHeight(392)
+          setVisualViewportSize(392, 303)
+        })
+        expect(result.current.isKeyboardOpen).toBe(true)
+        onViewportChange.mockClear()
+        await act(async () => {
+          field.blur()
+          await Promise.resolve()
+        })
+        expect(result.current.isKeyboardOpen).toBe(true)
+        act(() => {
+          vi.advanceTimersByTime(BLUR_HOLD_MS)
+        })
+        expect(result.current.isKeyboardOpen).toBe(false)
+        expect(onViewportChange).toHaveBeenCalledTimes(1)
+        // Focus that changes nothing reports nothing.
+        const other = document.createElement('button')
+        document.body.append(other)
+        await act(async () => {
+          other.focus()
+          await Promise.resolve()
+        })
+        other.remove()
+        expect(onViewportChange).toHaveBeenCalledTimes(1)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('keeps the keyboard open from a tap off the field until the page grows back', async () => {
+      // Android WebView: the keyboard shrinks innerHeight with the visual
+      // viewport, and hides a few frames after a tap on a button blurs the
+      // field. Read closed at the blur, the sheet moved under the finger
+      // between pointerdown and click.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const row = document.createElement('button')
+      document.body.append(row)
+      try {
+        const onViewportChange = vi.fn()
+        const { result } = renderHook(() =>
+          useVisualViewport({ onViewportChange }),
+        )
+        act(() => {
+          field.focus()
+          setInnerHeight(392)
+          setVisualViewportSize(392, 0)
+        })
+        expect(result.current.isKeyboardOpen).toBe(true)
+        onViewportChange.mockClear()
+
+        await act(async () => {
+          row.focus()
+          await Promise.resolve()
+        })
+        expect(result.current.isKeyboardOpen).toBe(true)
+        expect(onViewportChange).not.toHaveBeenCalled()
+
+        act(() => {
+          setInnerHeight(695)
+          setVisualViewportSize(695, 0)
+        })
+        expect(result.current.isKeyboardOpen).toBe(false)
+        expect(onViewportChange).toHaveBeenCalledTimes(1)
+        act(() => {
+          vi.advanceTimersByTime(BLUR_HOLD_MS)
+        })
+        expect(onViewportChange).toHaveBeenCalledTimes(1)
+      } finally {
+        row.remove()
+        vi.useRealTimers()
+      }
     })
 
     it('drops a blur check queued before unmount', async () => {
-      const onViewportChange = vi.fn()
-      const { unmount } = renderHook(() =>
-        useVisualViewport({ onViewportChange }),
-      )
-      act(() => {
-        field.focus()
-        setInnerHeight(392)
-        setVisualViewportSize(392, 303)
-      })
-      onViewportChange.mockClear()
-      field.blur()
-      unmount()
-      await Promise.resolve()
-      expect(onViewportChange).not.toHaveBeenCalled()
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        const onViewportChange = vi.fn()
+        const { unmount } = renderHook(() =>
+          useVisualViewport({ onViewportChange }),
+        )
+        act(() => {
+          field.focus()
+          setInnerHeight(392)
+          setVisualViewportSize(392, 303)
+        })
+        onViewportChange.mockClear()
+        field.blur()
+        unmount()
+        await Promise.resolve()
+        vi.advanceTimersByTime(BLUR_HOLD_MS)
+        expect(onViewportChange).not.toHaveBeenCalled()
+      } finally {
+        vi.useRealTimers()
+      }
     })
 
     it('starts over when the width changes', () => {

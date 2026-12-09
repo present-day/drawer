@@ -25,6 +25,13 @@ const DEFAULT_VIEWPORT: ViewportInfo = {
 const KEYBOARD_THRESHOLD_PX = 50
 
 /**
+ * How long a blur leaves a keyboard read from the baseline open, waiting for
+ * the resize that closes it. A toolbar that shrank the page while a field had
+ * focus sends no event on blur, so the wait is what reads it closed.
+ */
+export const BLUR_HOLD_MS = 600
+
+/**
  * The tallest layout height seen at the current width. iOS sometimes shrinks
  * `innerHeight` with the keyboard (it then equals `visualViewport.height` and
  * the page pans instead), so `innerHeight` alone can't show the keyboard.
@@ -95,6 +102,15 @@ export function useVisualViewport(
   const [availableHeight, setAvailableHeight] = useState(0)
 
   const lastRef = useRef<ViewportInfo | null>(null)
+  /** The height a blur left a keyboard open at, until it changes or times out. */
+  const heldRef = useRef<{
+    height: number
+    timer: ReturnType<typeof setTimeout>
+  } | null>(null)
+  const release = useCallback(() => {
+    if (heldRef.current) clearTimeout(heldRef.current.timer)
+    heldRef.current = null
+  }, [])
 
   const update = useCallback(
     (onlyIfChanged = false) => {
@@ -113,12 +129,14 @@ export function useVisualViewport(
       const offsetTop = vv.offsetTop
       const innerH = window.innerHeight
       const base = layoutBaseline(height)
+      if (heldRef.current && heldRef.current.height !== height) release()
       // Against the baseline only with a field focused: the browser toolbars
       // also move the layout height, by more than the threshold.
+      const typing = editableFocused() || heldRef.current !== null
       const keyboardHeight = Math.max(
         0,
         innerH - height,
-        editableFocused() && softKeyboardLikely() ? base - height : 0,
+        typing && softKeyboardLikely() ? base - height : 0,
       )
       const isKeyboardOpen = keyboardHeight > KEYBOARD_THRESHOLD_PX
       // The inset exists to dock the panel above the soft keyboard. When no
@@ -153,7 +171,7 @@ export function useVisualViewport(
       setAvailableHeight(height)
       onViewportChangeRef.current?.(next)
     },
-    [enabled],
+    [enabled, release],
   )
 
   useEffect(() => {
@@ -176,8 +194,23 @@ export function useVisualViewport(
     const onFocus = () => {
       if (subscribed) update(true)
     }
-    // During focusout, focus hasn't landed anywhere yet.
-    const onFocusOut = () => queueMicrotask(onFocus)
+    // A tap on a button blurs the field before the keyboard hides: an Android
+    // WebView resizes the page a few frames later. Read closed at the blur,
+    // the sheet moved under the finger between pointerdown and click, and the
+    // tap landed on nothing. The resize decides, or the wait running out.
+    const onFocusOut = () => {
+      if (lastRef.current?.isKeyboardOpen && !heldRef.current) {
+        heldRef.current = {
+          height: vv.height,
+          timer: setTimeout(() => {
+            heldRef.current = null
+            if (subscribed) update(true)
+          }, BLUR_HOLD_MS),
+        }
+      }
+      // During focusout, focus hasn't landed anywhere yet.
+      queueMicrotask(onFocus)
+    }
     update()
     vv.addEventListener('resize', onViewport)
     vv.addEventListener('scroll', onViewport)
@@ -186,12 +219,13 @@ export function useVisualViewport(
 
     return () => {
       subscribed = false
+      release()
       vv.removeEventListener('resize', onViewport)
       vv.removeEventListener('scroll', onViewport)
       document.removeEventListener('focusin', onFocus)
       document.removeEventListener('focusout', onFocusOut)
     }
-  }, [enabled, update])
+  }, [enabled, update, release])
 
   return {
     ...viewport,

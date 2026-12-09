@@ -66,6 +66,13 @@ const TOUCH_SLOP_PX = 8
 const VELOCITY_WINDOW_MS = 100
 
 /**
+ * How long stops stay against the screen they were measured on after the
+ * keyboard reads closed while the scroller is still shorter. An Android
+ * WebView can report the visual viewport grown back before the page itself.
+ */
+export const REGROW_WAIT_MS = 1000
+
+/**
  * Snap points resolved to pixel heights for the viewport the drawer opened
  * in. Recomputed when the scroller resizes (rotation, browser chrome), not
  * when the software keyboard opens, so typing never moves the stops.
@@ -392,6 +399,12 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       /** The scroller's box while the keyboard is up, read on first need. */
       bounds: { top: number; bottom: number } | null
     } | null>(null)
+    /** Pending while the scroller is shorter than the stops' screen after the keyboard read closed. */
+    const regrowRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const endRegrow = useCallback(() => {
+      if (regrowRef.current !== null) clearTimeout(regrowRef.current)
+      regrowRef.current = null
+    }, [])
     const stopsRef = useRef<Stops | null>(null)
     const titleId = useId()
     const stackName = `--scroll-drawer-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
@@ -752,6 +765,21 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       const el = scrollerRef.current
       const s = stopsRef.current
       if (!el || !s || draggingRef.current) return
+      // A page that grows back moves scrollTop and ends that scroll before
+      // the ResizeObserver runs; the nearest of the old stops would be the
+      // wrong one. The stops update holds the stop and settles from there.
+      if (
+        !keyboardRef.current &&
+        regrowRef.current === null &&
+        !closingRef.current &&
+        Math.abs(el.clientHeight - s.viewport) > EDGE_PX
+      ) {
+        const next = resolveStops()
+        if (next && !sameStops(s, next)) {
+          setStops(next)
+          return
+        }
+      }
       const entering = enteringRef.current
       // A field focused mid-entry scrolls itself into view, which stops the
       // entry short of its stop. The keyboard path lifts it to its stop.
@@ -877,6 +905,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       layoutHidden,
       physicalTop,
       pxOfPoint,
+      resolveStops,
       restingTop,
       scrollToIndex,
       setOpen,
@@ -952,6 +981,13 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
               positionsOf(s)[nearestIndex(top, positionsOf(s))] ?? top
           }
           unstyle()
+          if (el.clientHeight < s.viewport - EDGE_PX) {
+            endRegrow()
+            regrowRef.current = setTimeout(() => {
+              regrowRef.current = null
+              remeasureRef.current?.()
+            }, REGROW_WAIT_MS)
+          }
           layoutHidden(el)
           if (dragActive()) layoutAhead(el)
           // Released while snapping was still off: land it from here.
@@ -968,6 +1004,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
           }
           return
         }
+        endRegrow()
         const top = restingTop(el)
         // An instant scrollTop write here would cut the entry scroll short,
         // and a lift measured at the entry's start would be stale by its end.
@@ -1028,6 +1065,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       },
       [
         dragActive,
+        endRegrow,
         keyboardMinTop,
         layoutAhead,
         layoutHidden,
@@ -1079,13 +1117,14 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       if (!mounted) {
         openedRef.current = false
         keyboardRef.current = null
+        endRegrow()
         setStops(null)
         return
       }
       injectScrollDrawerStyles()
       const next = resolveStops()
       if (next) setStops(next)
-    }, [mounted, resolveStops])
+    }, [mounted, resolveStops, endRegrow])
 
     /** The resting layout for a stop the sheet hasn't reached yet. */
     const layoutFor = (el: HTMLElement, s: Stops, index: number) => {
@@ -1401,9 +1440,26 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       const remeasure = () => {
         if (!openedRef.current || closingRef.current) return
         const current = stopsRef.current
-        const typing = !!keyboardRef.current
+        if (current && el.clientHeight >= current.viewport - EDGE_PX) {
+          endRegrow()
+        }
+        // Until the page grows back, its short height isn't a new screen.
+        const typing = !!keyboardRef.current || regrowRef.current !== null
         const next = resolveStops(typing ? current?.viewport : undefined)
-        if (!next || sameStops(current, next)) return
+        if (!next) return
+        if (sameStops(current, next)) {
+          // The layout was written against the scroller's old height: a page
+          // that grows back after the keyboard read closed would otherwise
+          // keep its content covered by the fill until a drag.
+          const resting =
+            aimRef.current === null &&
+            !movingRef.current &&
+            enteringRef.current === null &&
+            lastIndexRef.current !== null &&
+            !dragActive()
+          if (resting) layoutHidden(el)
+          return
+        }
         // Content that shrinks while the keyboard is up (a cleared
         // query) mustn't pull the field away mid-typing. It
         // re-resolves when the keyboard hides and the scroller resizes.
@@ -1451,6 +1507,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       blurHiddenField,
       dragActive,
       layoutAhead,
+      layoutHidden,
       observeContent,
     ])
 
