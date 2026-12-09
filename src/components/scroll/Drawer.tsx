@@ -263,10 +263,15 @@ function slideOut(
 
 /**
  * Scroll range over which a stack drawer covers the ones behind it: closed to
- * its lowest stop. A pinned drawer has no closed position, so it's empty.
+ * its lowest stop. A pinned drawer has no closed position once it lands, so
+ * it's empty from the start; one that changed mid-entry would restart the
+ * recede behind it.
  */
-function coverRange(stops: Stops | null): { start: number; end: number } {
-  if (!stops || stops.offset > 0) return { start: 0, end: 0 }
+function coverRange(
+  stops: Stops | null,
+  pinned: boolean,
+): { start: number; end: number } {
+  if (!stops || pinned || stops.offset > 0) return { start: 0, end: 0 }
   return { start: 0, end: stops.heights[0] ?? 0 }
 }
 
@@ -373,11 +378,22 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
     const settleRef = useRef<(() => void) | null>(null)
     /** Writes the backdrop's opacity where scroll timelines can't. */
     const paintBackdropRef = useRef<(() => void) | null>(null)
-    /** The opening frame and animations; `frame` is 0 once it has run. */
+    /** The opening frame, `frame` 0 once it has run, and the backdrop's fade-in. */
     const entryRef = useRef<{
       frame: number
-      animations: (Animation | null)[]
+      fade: Animation | null
     } | null>(null)
+    /**
+     * A pinned sheet scrolling in. WebKit doesn't paint an image that loads
+     * while a translate animation moves its layer, so a pinned sheet enters
+     * the way a dismissible one does: laid out with no offset, from below
+     * the screen. It takes its offset once it lands (see `pin`).
+     */
+    const unpinnedRef = useRef(false)
+    /** The scrollTop `pin` wrote, whose scrollend isn't a landing. */
+    const pinTopRef = useRef<number | null>(null)
+    /** The stops `pin` already laid out, for the stops effect to skip. */
+    const pinnedStopsRef = useRef<Stops | null>(null)
     /** Set while a JS-driven drag (mouse, or touch on a modeless sheet) writes scrollTop. */
     const draggingRef = useRef(false)
     /** Ends a mouse drag's window listeners early. */
@@ -419,7 +435,10 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
         stackRef.current = joinStack({
           name: stackName,
           scroller: el,
-          range: coverRange(stopsRef.current),
+          range: coverRange(
+            stopsRef.current,
+            !(latest.current.dismissible ?? true),
+          ),
           onDepth: (depth) => setStacked(depth > 0),
         })
       }
@@ -435,8 +454,8 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
 
     useEffect(() => {
       if (!stops) return
-      stackRef.current?.update(coverRange(stops))
-    }, [stops])
+      stackRef.current?.update(coverRange(stops, !dismissible))
+    }, [stops, dismissible])
     const descriptionId = useId()
 
     const latest = useRef(props)
@@ -511,7 +530,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
         heights,
         raw: rawValues,
         viewport,
-        offset: pinned ? (heights[0] ?? 0) : 0,
+        offset: pinned && !unpinnedRef.current ? (heights[0] ?? 0) : 0,
       }
     }, [])
 
@@ -761,10 +780,66 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       return i === -1 ? s.heights.length - 1 : i
     }, [indexOfPoint])
 
+    /**
+     * Gives a pinned sheet that has scrolled in its offset, in place: the
+     * spacer shrinks by the lowest stop and scrollTop drops by as much, so
+     * nothing moves on screen. Written to the DOM now rather than on the
+     * next render, which would paint a frame with the two out of step.
+     */
+    const pin = useCallback(
+      (el: HTMLElement, s: Stops) => {
+        unpinnedRef.current = false
+        const offset = s.heights[0] ?? 0
+        if ((latest.current.dismissible ?? true) || offset <= 0) return
+        const pinned: Stops = { ...s, offset }
+        const top = el.scrollTop
+        const spacer = el.querySelector<HTMLElement>(
+          '[data-scroll-drawer-spacer]',
+        )
+        if (spacer) {
+          spacer.style.height = `${Math.max(0, s.viewport - offset)}px`
+        }
+        el.scrollTop = top - offset
+        pinTopRef.current = el.scrollTop
+        el.parentElement?.removeAttribute('data-scroll-drawer-entering')
+        const backdrop = backdropRef.current
+        if (backdrop) {
+          const range = backdropRange(pinned, latest.current.fadeFromIndex)
+          backdrop.toggleAttribute(
+            'data-scroll-drawer-backdrop-static',
+            range.end <= range.start,
+          )
+          backdrop.style.setProperty(
+            '--scroll-drawer-fade-start',
+            `${range.start}px`,
+          )
+          backdrop.style.setProperty(
+            '--scroll-drawer-fade-end',
+            `${range.end}px`,
+          )
+        }
+        stopsRef.current = pinned
+        pinnedStopsRef.current = pinned
+        layoutHidden(el)
+        setStops(pinned)
+      },
+      [layoutHidden],
+    )
+
     const settle = useCallback(() => {
       const el = scrollerRef.current
       const s = stopsRef.current
       if (!el || !s || draggingRef.current) return
+      const pinTop = pinTopRef.current
+      pinTopRef.current = null
+      if (
+        pinTop !== null &&
+        Math.abs(el.scrollTop - pinTop) <= EDGE_PX &&
+        !sessionRef.current &&
+        aimRef.current === null
+      ) {
+        return
+      }
       // A page that grows back moves scrollTop and ends that scroll before
       // the ResizeObserver runs; the nearest of the old stops would be the
       // wrong one. The stops update holds the stop and settles from there.
@@ -804,6 +879,18 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       const p = latest.current
       if (closingRef.current) {
         if (el.scrollTop <= EDGE_PX) setMounted(false)
+        return
+      }
+      // Still laid out to scroll in, a pinned sheet can be swiped below its
+      // lowest stop; it has nowhere lower to rest.
+      const lowest = positionsOf(s)[0] ?? 0
+      if (
+        unpinnedRef.current &&
+        !(p.dismissible ?? true) &&
+        el.scrollTop < lowest - EDGE_PX
+      ) {
+        aimRef.current = 0
+        scrollToTop(el, physicalTop(lowest))
         return
       }
       const kb = keyboardRef.current
@@ -877,6 +964,9 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
         unlockAt !== -1 && index >= unlockAt,
       )
       layoutHidden(el)
+      // Before the callbacks, so a snap one asks for is aimed in the
+      // pinned layout rather than cut off by the pin's own scroll write.
+      if (unpinnedRef.current) pin(el, s)
       if (s.raw.length === 0) {
         sessionRef.current = null
         return
@@ -911,6 +1001,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       indexOfPoint,
       layoutHidden,
       physicalTop,
+      pin,
       pxOfPoint,
       resolveStops,
       restingTop,
@@ -1129,6 +1220,9 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
         return
       }
       injectScrollDrawerStyles()
+      pinTopRef.current = null
+      unpinnedRef.current =
+        !(latest.current.dismissible ?? true) && !prefersReducedMotion()
       const next = resolveStops()
       if (next) setStops(next)
     }, [mounted, resolveStops, endRegrow])
@@ -1158,6 +1252,10 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       if (!stops || !el) return
       const prev = shownStopsRef.current
       shownStopsRef.current = stops
+      if (stops === pinnedStopsRef.current) {
+        pinnedStopsRef.current = null
+        return
+      }
       if (openedRef.current) {
         if (closingRef.current) return
         if (lastIndexRef.current === null && entryRef.current) {
@@ -1180,7 +1278,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
           if (enteringRef.current !== null) enteringRef.current = index
           const top = positionsOf(stops)[index] ?? 0
           layoutFor(el, stops, index)
-          if (!(latest.current.dismissible ?? true)) el.scrollTop = top
+          if (stops.offset > 0) el.scrollTop = top
           else if (!entryRef.current.frame) {
             aimRef.current = index
             scrollToTop(el, physicalTop(top))
@@ -1234,30 +1332,23 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       sessionRef.current = null
       aimRef.current = null
       entryIndexRef.current = targetIndex()
-      const pinned = !(latest.current.dismissible ?? true)
+      // Only a pinned sheet that can't scroll in (reduced motion) has its offset.
+      const pinned = stops.offset > 0
       const target = positionsOf(stops)[targetIndex()] ?? 0
       el.scrollTop = pinned ? target : 0
       layoutFor(el, stops, targetIndex())
       // Synchronously, so chrome positioned against the sheet is right on
       // first paint rather than one frame late.
       latest.current.onHeightChange?.(visibleHeight())
+      // A pinned backdrop rests at its minimum dim, which its scroll timeline
+      // starts at; fade it in from nothing instead. No end keyframe: it eases
+      // into whatever the timeline says.
       const backdropEl = backdropRef.current
-
-      // Translating the track instead would grow the scroll area and move the
-      // snap areas, and WebKit snaps the sheet fully open for the duration.
-      const animateEntry =
-        pinned && !prefersReducedMotion() && typeof el.animate === 'function'
-      const entry = animateEntry
-        ? el.animate([{ translate: '0 100%' }, { translate: '0 0' }], {
-            duration: 300,
-            easing: 'cubic-bezier(0.32, 0.72, 0, 1)',
-          })
-        : null
-      const entryFade =
-        entry && backdropEl
-          ? // No end keyframe: it eases into whatever the scroll timeline says,
-            // which hasn't resolved yet before first layout.
-            backdropEl.animate([{ opacity: 0, offset: 0 }], {
+      const fade =
+        unpinnedRef.current &&
+        backdropEl &&
+        typeof backdropEl.animate === 'function'
+          ? backdropEl.animate([{ opacity: 0, offset: 0 }], {
               duration: 300,
               easing: 'ease-out',
             })
@@ -1289,7 +1380,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
           settle()
         }
       })
-      entryRef.current = { frame, animations: [entry, entryFade] }
+      entryRef.current = { frame, fade }
     }, [
       stops,
       settle,
@@ -1313,7 +1404,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
         entryRef.current = null
         if (!entry) return
         cancelAnimationFrame(entry.frame)
-        for (const a of entry.animations) a?.cancel()
+        entry.fade?.cancel()
       }
     }, [mounted])
 
@@ -1537,11 +1628,18 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
         setMounted(false)
         return
       }
-      if (!(latest.current.dismissible ?? true)) {
-        // Nothing scrolls, so the drawers behind would hold their recede
-        // until unmount; leave the stack now so they grow back with the slide.
+      const pinned = !(latest.current.dismissible ?? true)
+      if (pinned) {
+        // A pinned sheet's recede behind it runs on a timer, not its scroll,
+        // so the drawers behind would hold it until unmount; leave the stack
+        // now so they grow back as it goes.
         stackRef.current?.leave()
         stackRef.current = null
+      }
+      // Until it lands, a pinned sheet is laid out to scroll, so it scrolls
+      // back down like a dismissible one rather than sliding out from under
+      // its own entry scroll.
+      if (pinned && !unpinnedRef.current) {
         let left = false
         const cancel = slideOut(el, backdropRef.current, () => {
           left = true
@@ -1560,8 +1658,25 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       latest.current.onAnimationStart?.(visibleHeight(), 0)
       aimRef.current = -1
       scrollToTop(el, 0)
+      // A pinned backdrop's scroll timeline bottoms out at its minimum dim,
+      // which would vanish in one frame on unmount; fade it out instead.
+      const backdrop = pinned ? backdropRef.current : null
+      const fade =
+        backdrop && typeof backdrop.animate === 'function'
+          ? backdrop.animate(
+              [{ opacity: getComputedStyle(backdrop).opacity }, { opacity: 0 }],
+              FADE_TIMING,
+            )
+          : null
       const timer = setTimeout(() => setMounted(false), CLOSE_FALLBACK_MS)
-      return () => clearTimeout(timer)
+      return () => {
+        clearTimeout(timer)
+        fade?.cancel()
+        // Reopened before it went: back into the stack it left.
+        if (pinned && openRef.current && !stackRef.current) {
+          joinStackRef.current?.()
+        }
+      }
     }, [open, mounted, scrollToIndex, targetIndex, visibleHeight])
 
     const lastActiveRef = useRef(activeSnapPoint)
@@ -2035,6 +2150,8 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
 
     const pinned = !dismissible
     const offset = stops?.offset ?? 0
+    const entering =
+      pinned && !!stops && offset === 0 && (stops.heights[0] ?? 0) > 0
     const sheetHeight = stops
       ? stops.heights[stops.heights.length - 1]
       : undefined
@@ -2051,9 +2168,10 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
         <div
           data-scroll-drawer-root=""
           data-scroll-drawer-pinned={pinned ? '' : undefined}
+          data-scroll-drawer-entering={entering ? '' : undefined}
           data-scroll-drawer-stacked={stacked ? '' : undefined}
         >
-          {/* Outside the scroller so the scroller's exit and entry translates never move it. */}
+          {/* Outside the scroller so the scroller's exit translate never moves it. */}
           {modal ? (
             <div
               ref={backdropRef}
