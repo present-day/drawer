@@ -263,10 +263,15 @@ function slideOut(
 
 /**
  * Scroll range over which a stack drawer covers the ones behind it: closed to
- * its lowest stop. A pinned drawer has no closed position, so it's empty.
+ * its lowest stop. A pinned drawer has no closed position once it lands, so
+ * it's empty from the start; one that changed mid-entry would restart the
+ * recede behind it.
  */
-function coverRange(stops: Stops | null): { start: number; end: number } {
-  if (!stops || stops.offset > 0) return { start: 0, end: 0 }
+function coverRange(
+  stops: Stops | null,
+  pinned: boolean,
+): { start: number; end: number } {
+  if (!stops || pinned || stops.offset > 0) return { start: 0, end: 0 }
   return { start: 0, end: stops.heights[0] ?? 0 }
 }
 
@@ -427,7 +432,10 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
         stackRef.current = joinStack({
           name: stackName,
           scroller: el,
-          range: coverRange(stopsRef.current),
+          range: coverRange(
+            stopsRef.current,
+            !(latest.current.dismissible ?? true),
+          ),
           onDepth: (depth) => setStacked(depth > 0),
         })
       }
@@ -443,7 +451,9 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
 
     useEffect(() => {
       if (!stops) return
-      stackRef.current?.update(coverRange(stops))
+      stackRef.current?.update(
+        coverRange(stops, !(latest.current.dismissible ?? true)),
+      )
     }, [stops])
     const descriptionId = useId()
 
@@ -1601,7 +1611,10 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
         setMounted(false)
         return
       }
-      if (!(latest.current.dismissible ?? true)) {
+      // Until it lands, a pinned sheet is laid out to scroll, so it scrolls
+      // back down like a dismissible one rather than sliding out from under
+      // its own entry scroll.
+      if (!(latest.current.dismissible ?? true) && !unpinnedRef.current) {
         // Nothing scrolls, so the drawers behind would hold their recede
         // until unmount; leave the stack now so they grow back with the slide.
         stackRef.current?.leave()

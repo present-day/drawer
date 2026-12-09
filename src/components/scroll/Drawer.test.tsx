@@ -513,6 +513,84 @@ describe('Drawer (scroll engine)', () => {
       expect(onOpenChange).not.toHaveBeenCalled()
     })
 
+    it('scrolls back down when closed before it lands, reporting no landing', async () => {
+      inFlight()
+      const onSnapPointChange = vi.fn()
+      const onAnimationComplete = vi.fn()
+      const tree = (open: boolean) => (
+        <Drawer
+          open={open}
+          dismissible={false}
+          ariaLabel="Sheet"
+          snapPoints={[200, 420]}
+          defaultSnapPoint={200}
+          onSnapPointChange={onSnapPointChange}
+          onAnimationComplete={onAnimationComplete}
+        >
+          <Drawer.Content />
+        </Drawer>
+      )
+      const { rerender } = render(tree(true))
+      await nextFrame()
+      // Partway up its entry scroll.
+      scroller().scrollTop = 120
+      rerender(tree(false))
+      expect(scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'smooth' })
+      act(() => {
+        finishScroll()
+        fireEvent.scroll(scroller())
+        fireEvent(scroller(), new Event('scrollend'))
+      })
+      expect(document.querySelector('[data-scroll-drawer]')).toBeNull()
+      expect(onSnapPointChange).not.toHaveBeenCalled()
+      expect(onAnimationComplete).not.toHaveBeenCalled()
+    })
+
+    it('recedes the drawers behind on a timer, before and after it lands', async () => {
+      vi.stubGlobal('CSS', { supports: () => true })
+      try {
+        const tree = (front: boolean) => (
+          <>
+            <Drawer open stack ariaLabel="Behind" snapPoints={[420]}>
+              <Drawer.Content />
+            </Drawer>
+            {front ? (
+              <Drawer
+                open
+                stack
+                dismissible={false}
+                ariaLabel="Front"
+                snapPoints={[200, 420]}
+                defaultSnapPoint={200}
+              >
+                <Drawer.Content />
+              </Drawer>
+            ) : null}
+          </>
+        )
+        const { rerender } = render(tree(false))
+        rerender(tree(true))
+        const behind = document.querySelectorAll<HTMLElement>(
+          '[data-scroll-drawer]',
+        )[0] as HTMLElement
+        const timeline = () =>
+          behind.style.getPropertyValue('animation-timeline')
+        expect(timeline()).toBe('auto')
+        await nextFrame()
+        const front = document.querySelectorAll<HTMLElement>(
+          '[data-scroll-drawer]',
+        )[1] as HTMLElement
+        front.scrollTop = 200
+        act(() => {
+          fireEvent.scroll(front)
+          fireEvent(front, new Event('scrollend'))
+        })
+        expect(timeline()).toBe('auto')
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+
     it('opens pinned at once when motion is reduced', () => {
       const matchMedia = window.matchMedia
       window.matchMedia = ((query: string) => ({
