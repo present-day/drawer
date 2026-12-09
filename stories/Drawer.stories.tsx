@@ -8,6 +8,8 @@ import {
   SNAP_POINT,
   type SnapPoint,
 } from '../src'
+// Kept a file, not inlined: each row adds its own query to load separately.
+import rowPhoto from './assets/row-photo.jpg?no-inline'
 import {
   BaseContent,
   BodyText,
@@ -865,4 +867,237 @@ function HeightDemo() {
 export const HeightChange: Story = {
   name: 'onHeightChange',
   render: () => <HeightDemo />,
+}
+
+type FooterPlacement = 'sibling' | 'sticky'
+type LoopSnaps = 'auto' | 'full' | 'half-full'
+
+const LOOP_SNAPS: Record<LoopSnaps, SnapPoint[]> = {
+  auto: [SNAP_POINT.AUTO],
+  full: [SNAP_POINT.FULL],
+  'half-full': [0.5, SNAP_POINT.FULL],
+}
+
+const LOOP_ROWS = Array.from({ length: 60 }, (_, i) => i + 1)
+
+function LoopFooter({ sticky }: { sticky: boolean }) {
+  return (
+    <div
+      data-loop-footer=""
+      className={`${sticky ? 'sticky bottom-0 z-10' : 'shrink-0'} flex gap-2 border-t border-line bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]`}
+    >
+      <button
+        type="button"
+        className="flex-1 rounded-lg border border-line px-3 py-2.5 text-sm font-medium"
+      >
+        Cancel
+      </button>
+      <button
+        type="button"
+        className="flex-1 rounded-lg bg-accent px-3 py-2.5 text-sm font-medium text-accent-fg"
+      >
+        Save
+      </button>
+    </div>
+  )
+}
+
+function LoopRows({
+  photos,
+  photoLoading,
+}: {
+  photos: boolean
+  photoLoading: 'lazy' | 'eager'
+}) {
+  return (
+    <ul className="space-y-1.5 px-4 pb-3">
+      {LOOP_ROWS.map((n) =>
+        photos ? (
+          <li
+            key={n}
+            data-loop-row={n}
+            className="overflow-hidden rounded-md bg-subtle text-sm"
+          >
+            {/* A distinct URL per row, so each one is its own lazy load. */}
+            <img
+              src={`${rowPhoto}?row=${n}`}
+              alt=""
+              loading={photoLoading}
+              decoding="async"
+              className="block h-10 w-full object-cover"
+            />
+            <span className="block px-3 py-1">Row {n}</span>
+          </li>
+        ) : (
+          <li
+            key={n}
+            data-loop-row={n}
+            style={{ background: `hsl(${(n * 37) % 360} 70% 55%)` }}
+            className="rounded-md px-3 py-2.5 text-sm font-medium text-white"
+          >
+            Row {n}
+          </li>
+        ),
+      )}
+    </ul>
+  )
+}
+
+type FooterLoopArgs = {
+  footer: FooterPlacement
+  snaps: LoopSnaps
+  dismissible: boolean
+  /** `blur` is a see-through surface with `backdrop-filter`. */
+  surface: 'opaque' | 'blur'
+  /** A photo in every row. */
+  photos: boolean
+  photoLoading: 'lazy' | 'eager'
+  loop: boolean
+  /** ms the sheet rests open, and then closed, each cycle. */
+  holdMs: number
+}
+
+/**
+ * Opens and closes a sheet holding a long list and a footer, forever, so
+ * a frame where the list or footer goes unpainted mid-animation is easy to
+ * catch by eye or on a screen recording.
+ */
+function FooterLoopDemo({
+  footer,
+  snaps,
+  dismissible,
+  surface,
+  photos,
+  photoLoading,
+  loop,
+  holdMs,
+}: FooterLoopArgs) {
+  const { lines, push } = useEventLog()
+  const { open, setOpen, onOpenChange } = useDemoOpen(push)
+  const [cycle, setCycle] = useState(0)
+  const [phase, setPhase] = useState<'opening' | 'open' | 'closing' | 'closed'>(
+    'opening',
+  )
+
+  useEffect(() => {
+    if (!loop) return
+    if (phase === 'open') {
+      const t = setTimeout(() => {
+        setPhase('closing')
+        setOpen(false)
+      }, holdMs)
+      return () => clearTimeout(t)
+    }
+    // A pinned sheet slides out by transform and may never report height 0.
+    if (phase === 'closing') {
+      const t = setTimeout(() => setPhase('closed'), 1500)
+      return () => clearTimeout(t)
+    }
+    if (phase === 'closed') {
+      const t = setTimeout(() => {
+        setPhase('opening')
+        setCycle((c) => c + 1)
+        setOpen(true)
+      }, holdMs)
+      return () => clearTimeout(t)
+    }
+  }, [loop, phase, holdMs, setOpen])
+
+  const sticky = footer === 'sticky'
+  return (
+    <DemoPage
+      title="Footer and long list, open/close loop"
+      description="Every row and the footer should stay painted through each open and close."
+      onOpen={() => {
+        setPhase('opening')
+        setOpen(true)
+      }}
+      log={lines}
+    >
+      <div
+        data-loop-status=""
+        className="fixed top-2 right-2 z-[70] rounded-md bg-fg px-2 py-1 font-mono text-xs text-surface"
+      >
+        cycle {cycle} · {phase}
+      </div>
+      <Drawer
+        key={JSON.stringify({
+          footer,
+          snaps,
+          dismissible,
+          surface,
+          photos,
+          photoLoading,
+        })}
+        open={open}
+        onOpenChange={(next) => {
+          onOpenChange(next)
+          if (!next) setPhase('closing')
+        }}
+        snapPoints={LOOP_SNAPS[snaps]}
+        defaultSnapPoint={LOOP_SNAPS[snaps][0]}
+        dismissible={dismissible}
+        safeAreaBottom={false}
+        ariaLabel="Footer loop drawer"
+        slots={
+          surface === 'blur'
+            ? { contentClassName: 'bg-surface/45 backdrop-blur-lg text-fg' }
+            : demoSlots
+        }
+        onAnimationComplete={() =>
+          setPhase((p) => (p === 'opening' ? 'open' : p))
+        }
+        onHeightChange={(h) => {
+          if (h < 1) setPhase((p) => (p === 'closing' ? 'closed' : p))
+        }}
+      >
+        <Drawer.Content>
+          {/* A solid edge for frame analysis to find the sheet by, whatever the surface. */}
+          <div
+            aria-hidden
+            data-loop-rail=""
+            className="pointer-events-none absolute inset-y-0 left-0 w-1 bg-[#ff00ff]"
+          />
+          <Drawer.Handle />
+          <h3 className="shrink-0 px-4 pb-2 text-sm font-medium">
+            {sticky ? 'Sticky footer in the list' : 'Footer below the list'}
+          </h3>
+          {sticky ? (
+            <Drawer.Scrollable>
+              <LoopRows photos={photos} photoLoading={photoLoading} />
+              <LoopFooter sticky />
+            </Drawer.Scrollable>
+          ) : (
+            <>
+              <Drawer.Scrollable>
+                <LoopRows photos={photos} photoLoading={photoLoading} />
+              </Drawer.Scrollable>
+              <LoopFooter sticky={false} />
+            </>
+          )}
+        </Drawer.Content>
+      </Drawer>
+    </DemoPage>
+  )
+}
+
+export const FooterLoop: Story = {
+  name: 'Footer + long list (loop)',
+  args: {
+    footer: 'sibling',
+    snaps: 'auto',
+    dismissible: true,
+    surface: 'opaque',
+    photos: false,
+    photoLoading: 'lazy',
+    loop: true,
+    holdMs: 700,
+  } as never,
+  argTypes: {
+    footer: { control: 'inline-radio', options: ['sibling', 'sticky'] },
+    snaps: { control: 'inline-radio', options: ['auto', 'full', 'half-full'] },
+    surface: { control: 'inline-radio', options: ['opaque', 'blur'] },
+    photoLoading: { control: 'inline-radio', options: ['lazy', 'eager'] },
+  } as never,
+  render: (args) => <FooterLoopDemo {...(args as unknown as FooterLoopArgs)} />,
 }
