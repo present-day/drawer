@@ -980,17 +980,17 @@ function FooterLoopDemo({
   )
 
   useEffect(() => {
+    // A sheet that slides out, or closes at once, may never report height 0.
+    if (phase === 'closing') {
+      const t = setTimeout(() => setPhase('closed'), 1500)
+      return () => clearTimeout(t)
+    }
     if (!loop) return
     if (phase === 'open') {
       const t = setTimeout(() => {
         setPhase('closing')
         setOpen(false)
       }, holdMs)
-      return () => clearTimeout(t)
-    }
-    // A pinned sheet slides out by transform and may never report height 0.
-    if (phase === 'closing') {
-      const t = setTimeout(() => setPhase('closed'), 1500)
       return () => clearTimeout(t)
     }
     if (phase === 'closed') {

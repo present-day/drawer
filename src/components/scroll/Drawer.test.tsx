@@ -564,6 +564,62 @@ describe('Drawer (scroll engine)', () => {
       }
     })
 
+    it('keeps a snap asked for from its landing callback', async () => {
+      const ref = createRef<DrawerRef>()
+      renderDrawer(
+        {
+          dismissible: false,
+          defaultSnapPoint: 200,
+          onSnapPointChange: (point) => {
+            if (point === 200) ref.current?.snapTo(420)
+          },
+        },
+        ref,
+      )
+      await nextFrame()
+      inFlight()
+      act(() => settleAt(200))
+      // Aimed in the pinned layout, where 420 is 220 above the lowest stop.
+      expect(scrollTo).toHaveBeenLastCalledWith({
+        top: 220,
+        behavior: 'smooth',
+      })
+    })
+
+    it('lets a stack drawer made dismissible mid-entry drive the drawers behind', async () => {
+      vi.stubGlobal('CSS', { supports: () => true })
+      try {
+        const tree = (dismissible: boolean) => (
+          <>
+            <Drawer open stack ariaLabel="Behind" snapPoints={[420]}>
+              <Drawer.Content />
+            </Drawer>
+            <Drawer
+              open
+              stack
+              dismissible={dismissible}
+              ariaLabel="Front"
+              snapPoints={[200, 420]}
+              defaultSnapPoint={200}
+            >
+              <Drawer.Content />
+            </Drawer>
+          </>
+        )
+        const { rerender } = render(tree(false))
+        const behind = document.querySelector<HTMLElement>(
+          '[data-scroll-drawer]',
+        ) as HTMLElement
+        expect(behind.style.getPropertyValue('animation-timeline')).toBe('auto')
+        rerender(tree(true))
+        expect(behind.style.getPropertyValue('animation-timeline')).not.toBe(
+          'auto',
+        )
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+
     it('fades its backdrop out when closed before it lands', async () => {
       const animate = vi.fn(
         (_keyframes: unknown, _options?: unknown) =>

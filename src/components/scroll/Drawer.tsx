@@ -454,10 +454,8 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
 
     useEffect(() => {
       if (!stops) return
-      stackRef.current?.update(
-        coverRange(stops, !(latest.current.dismissible ?? true)),
-      )
-    }, [stops])
+      stackRef.current?.update(coverRange(stops, !dismissible))
+    }, [stops, dismissible])
     const descriptionId = useId()
 
     const latest = useRef(props)
@@ -966,6 +964,9 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
         unlockAt !== -1 && index >= unlockAt,
       )
       layoutHidden(el)
+      // Before the callbacks, so a snap one asks for is aimed in the
+      // pinned layout rather than cut off by the pin's own scroll write.
+      if (unpinnedRef.current) pin(el, s)
       if (s.raw.length === 0) {
         sessionRef.current = null
         return
@@ -995,7 +996,6 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       }
       p.onAnimationComplete?.(raw)
       p.onHeightChange?.(visibleHeight())
-      if (unpinnedRef.current) pin(el, s)
     }, [
       dragInfo,
       indexOfPoint,
