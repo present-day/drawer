@@ -26,6 +26,8 @@ export const SCROLL_DRAWER_CSS = `
 /* Below the scroller, which ends at the keyboard: the sheet's surface behind the translucent keyboard. */
 [data-scroll-drawer-keyboard-fill] { display: none; position: fixed; bottom: 0; z-index: 50; pointer-events: none; }
 [data-scroll-drawer][data-scroll-drawer-keyboard] ~ [data-scroll-drawer-keyboard-fill] { display: block; }
+/* A modal opened under it (Radix's DismissableLayer) sets pointer-events: none on body, which the scroller would inherit. */
+[data-scroll-drawer]:not([data-scroll-drawer-modeless]) { pointer-events: auto; }
 /* Hit-testing skips the scroller, but a wheel or pan on the sheet still chains up to it. */
 [data-scroll-drawer-modeless] { pointer-events: none; }
 /* Children, not the sheet: a sheet narrower than the screen leaves its sides to the page. */
