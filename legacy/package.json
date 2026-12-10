@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "main": "../dist/legacy.js",
+  "module": "../dist/legacy.mjs",
+  "types": "../dist/legacy.d.ts"
+}
