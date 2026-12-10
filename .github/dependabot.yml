@@ -10,6 +10,8 @@ updates:
     groups:
       react:
         patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
+      storybook:
+        patterns: ["storybook", "@storybook/*"]
       minor-and-patch:
         update-types: [minor, patch]
 
