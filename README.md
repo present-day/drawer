@@ -4,6 +4,10 @@ A React drawer that moves by native scrolling. Every snap point is a CSS scroll-
 
 **[▶ Try it in Storybook](https://present-day.github.io/drawer/)**
 
+[Cue Quest](https://cue.quest), our free map of bars and billiard spots with pool tables, uses it for the list over its map. The drawer snaps from a peek to half height to full height and back, and the map stays usable above it.
+
+<img src="https://raw.githubusercontent.com/present-day/drawer/main/docs/images/cue-quest-explore.webp" width="390" alt="Cue Quest's map of New York with the Local Vibe drawer dragged up from its peek to half height, then to full height showing a list of pool halls, then back down through half height to the peek" />
+
 ## Features
 
 - 🎯 **Flexible Snap Points** - Support for fractional heights, pixel values, and preset modes
