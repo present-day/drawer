@@ -6,7 +6,9 @@
   "module": "dist/index.mjs",
   "types": "dist/index.d.ts",
   "sideEffects": [
-    "*.css"
+    "*.css",
+    "./dist/index.*",
+    "./dist/legacy.*"
   ],
   "files": [
     "dist",
