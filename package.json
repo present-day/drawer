@@ -1,6 +1,6 @@
 {
   "name": "@present-day/drawer",
-  "version": "3.2.0",
+  "version": "3.2.1",
   "description": "A React drawer that moves by native scrolling. Every snap point is a CSS scroll-snap stop, so by default swipes run at full frame rate even while JavaScript is busy.",
   "main": "dist/index.js",
   "module": "dist/index.mjs",
