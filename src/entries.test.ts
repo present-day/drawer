@@ -42,4 +42,14 @@ describe('package resolution', () => {
       types: '../dist/legacy.d.ts',
     })
   })
+
+  // Each entry starts with `import "./<entry>.css"`. If the entry itself is
+  // listed as side-effect free, Vite 8 (Rolldown) drops that import and the
+  // app ships without the drawer's CSS. Dropping `sideEffects` altogether
+  // would fix the CSS but pull the v2 engine and motion into every root bundle.
+  it('keeps the entries that import CSS marked as having side effects', () => {
+    expect(pkg.sideEffects).toEqual(
+      expect.arrayContaining(['*.css', './dist/index.*', './dist/legacy.*']),
+    )
+  })
 })
