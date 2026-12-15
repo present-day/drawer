@@ -65,6 +65,21 @@ if (typeof globalThis.Animation === 'function') {
     this.finished?.catch(() => {})
     return cancel.call(this)
   }
+
+  // Browsers call an `onfinish` handler with the animation as `this`. happy-dom
+  // calls it bare, and Motion 15's handler reads `this.track`. The accessor is
+  // on the parent because happy-dom's global `Animation` is a subclass.
+  const base = Object.getPrototypeOf(Animation.prototype)
+  const onfinish = Object.getOwnPropertyDescriptor(base, 'onfinish')
+  if (onfinish?.set) {
+    const { set } = onfinish
+    Object.defineProperty(Animation.prototype, 'onfinish', {
+      ...onfinish,
+      set(this: Animation, handler: Animation['onfinish']) {
+        set.call(this, handler?.bind(this) ?? null)
+      },
+    })
+  }
 }
 
 afterEach(() => {

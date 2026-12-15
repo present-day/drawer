@@ -81,7 +81,7 @@
     "@vitest/coverage-istanbul": "^5.1.0",
     "happy-dom": "^21.0.4",
     "jsdom": "^31.0.1",
-    "motion": "^14.0.0",
+    "motion": "^15.0.1",
     "pngjs": "^7.0.0",
     "postcss": "^8.4.49",
     "postcss-modules": "^9.0.0",
