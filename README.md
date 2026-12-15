@@ -4,6 +4,13 @@ A React drawer that moves by native scrolling. Every snap point is a CSS scroll-
 
 **[▶ Try it in Storybook](https://present-day.github.io/drawer/)**
 
+<picture>
+  <source srcset="https://raw.githubusercontent.com/present-day/drawer/main/docs/images/options.webp" type="image/webp" />
+  <img src="https://raw.githubusercontent.com/present-day/drawer/main/docs/images/options.gif" width="1000" alt="Four phone-sized Storybook stories, each labeled with its props, in light mode and then dark. A content-sized drawer opens and is dragged closed. A drawer with peek, half and max stops is dragged down from max to half to the peek and back up to max. A non-modal drawer opens without dimming the page, and a page button behind it still counts clicks. Three stacked drawers open one on top of another, each pushing the one behind it back." />
+</picture>
+
+From left to right, the stories are [AUTO — short content](https://present-day.github.io/drawer/?path=/story/drawer--auto-short-content), [Fraction snaps](https://present-day.github.io/drawer/?path=/story/drawer--fraction-snaps), [Non-modal](https://present-day.github.io/drawer/?path=/story/drawer--non-modal) and [Stack](https://present-day.github.io/drawer/?path=/story/drawer--stack).
+
 [Cue Quest](https://cue.quest), our free map of bars and billiard spots with pool tables, uses it for the list over its map. The drawer snaps from a peek to half height to full height and back, and the map stays usable above it.
 
 <img src="https://raw.githubusercontent.com/present-day/drawer/main/docs/images/cue-quest-explore.webp" width="390" alt="Cue Quest's map of New York with the Local Vibe drawer dragged up from its peek to half height, then to full height showing a list of pool halls, then back down through half height to the peek" />
