@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "allowJs": false,
+    "types": ["node", "vite/client"],
+    "paths": { "@present-day/drawer": ["../src/index.ts"] }
+  },
+  "include": ["."],
+  "exclude": []
+}

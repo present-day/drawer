@@ -24,11 +24,16 @@
     "prepublishOnly": "bun run build",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "type-check": "tsc --noEmit",
+    "type-check": "tsc --noEmit && tsc --noEmit -p e2e && tsc --noEmit -p demo/kit/e2e",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
-    "test:paint:ios": "bun scripts/paint-check/ios.ts"
+    "test:paint:ios": "bun scripts/paint-check/ios.ts",
+    "test:size": "node scripts/size.mjs",
+    "test:e2e": "playwright test --config e2e",
+    "demo:kit": "./demo/kit/pack.sh",
+    "test:kit": "playwright test --config demo/kit/e2e",
+    "demo:frames": "bun demo/kit/e2e/frames.ts"
   },
   "keywords": [
     "react",
@@ -67,7 +72,9 @@
     "focus-trap": "^8.1.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@biomejs/biome": "^2.4.12",
+    "@playwright/test": "1.65.0",
     "@storybook/addon-a11y": "^11.0.2",
     "@storybook/react-vite": "^11.0.2",
     "@tailwindcss/vite": "^4.3.3",
@@ -79,6 +86,7 @@
     "@types/react": "^19.2.9",
     "@types/react-dom": "^19.2.3",
     "@vitest/coverage-istanbul": "^5.1.0",
+    "esbuild": "0.28.2",
     "happy-dom": "^21.0.4",
     "jsdom": "^31.0.1",
     "motion": "^15.0.1",

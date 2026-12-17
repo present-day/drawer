@@ -1,0 +1,49 @@
+body {
+  margin: 0;
+  font:
+    1rem / 1.4 system-ui,
+    sans-serif;
+}
+h1 {
+  margin: 0.5rem;
+  font-size: 1.25rem;
+}
+main > button,
+.panel button {
+  min-height: 44px;
+  font: inherit;
+}
+.page {
+  height: 200vh;
+}
+.panel {
+  padding: 0 16px 16px;
+  border-radius: 16px 16px 0 0;
+  background: #fff;
+  color: #111;
+}
+.panel ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.panel li button {
+  width: 100%;
+  text-align: start;
+}
+.panel textarea {
+  flex: none;
+  height: 700px;
+}
+[data-drawer-handle]:not([hidden]) {
+  display: grid;
+  flex: none;
+  place-items: center;
+  height: 24px;
+}
+[data-drawer-handle-indicator] {
+  width: 48px;
+  height: 4px;
+  border-radius: 4px;
+  background: #777;
+}

@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # Pushes to main fall back to the unique run id, so they never cancel each other.
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          # Match `packageManager` so the lockfile format agrees with local installs.
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run lint
+      - run: bun run type-check
+      - run: bun run test:coverage
+      - run: bun run build
+      - run: bun run test:size
+
+  browsers:
+    runs-on: ubuntu-latest
+    container:
+      # The same version as @playwright/test in package.json.
+      image: mcr.microsoft.com/playwright:v1.65.0-noble
+      options: --ipc=host
+    env:
+      # Firefox refuses to start when HOME belongs to another user.
+      HOME: /root
+    steps:
+      - uses: actions/checkout@v7
+      # setup-bun needs unzip, which this image doesn't have.
+      - run: npm install --global "$(node -p 'require("./package.json").packageManager')"
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: bun run test:e2e
+
+  kit:
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.0-noble
+      options: --ipc=host
+    env:
+      HOME: /root
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm install --global "$(node -p 'require("./package.json").packageManager')"
+      # A branch of the same name in another repo is the other half of this change.
+      - name: Check out the other packages
+        env:
+          BRANCH: ${{ github.head_ref || 'main' }}
+        run: |
+          for name in reveal-row scroll-area carousel buzz; do
+            url="https://github.com/present-day/$name"
+            git clone --depth 1 --branch "$BRANCH" "$url" "../$name" 2>/dev/null ||
+              git clone --depth 1 "$url" "../$name"
+            echo "$name: $(git -C "../$name" log -1 --format='%h %D')"
+          done
+      - run: bun run demo:kit
+      - run: bun run test:kit

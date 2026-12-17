@@ -1,0 +1,28 @@
+{
+  "name": "kit-demo",
+  "private": true,
+  "scripts": {
+    "kit": "./pack.sh",
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort"
+  },
+  "dependencies": {
+    "@present-day/buzz": "file:packed/buzz.tgz",
+    "@present-day/carousel": "file:packed/carousel.tgz",
+    "@present-day/drawer": "file:packed/drawer.tgz",
+    "@present-day/reveal-row": "file:packed/reveal-row.tgz",
+    "@present-day/scroll-area": "file:packed/scroll-area.tgz",
+    "@radix-ui/react-scroll-area": "1.4.3",
+    "motion": "15.0.1",
+    "react": "19.2.5",
+    "react-dom": "19.2.5"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.9",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "6.3.1",
+    "typescript": "6.0.3",
+    "vite": "8.4.2"
+  }
+}

@@ -26,17 +26,23 @@ export default defineConfig({
   },
   // esbuild emits index.css next to the JS but does not import it; link it so
   // app bundlers load the styles. index.css holds both engines' styles,
-  // legacy.css the v2 engine's.
+  // legacy.css the v2 engine's. Node can't load CSS, so the CJS build, which it
+  // reads through `main`, lets that fail; a bundler still finds the `require`.
   async onSuccess() {
     for (const name of ['index', 'legacy']) {
-      for (const [ext, line] of [
-        ['mjs', `import "./${name}.css";\n`],
-        ['js', `require("./${name}.css");\n`],
-      ]) {
-        const file = `dist/${name}.${ext}`
-        const code = await readFile(file, 'utf8')
-        if (!code.startsWith(line)) await writeFile(file, line + code)
-      }
+      const line = `import "./${name}.css";\n`
+      const file = `dist/${name}.mjs`
+      const code = await readFile(file, 'utf8')
+      if (!code.startsWith(line)) await writeFile(file, line + code)
+
+      const cjsLine = `try{require("./${name}.css")}catch(e){}`
+      const cjsFile = `dist/${name}.js`
+      const cjs = await readFile(cjsFile, 'utf8')
+      if (!cjs.includes(cjsLine))
+        await writeFile(
+          cjsFile,
+          cjs.replace('"use strict";', `"use strict";${cjsLine}`),
+        )
     }
   },
 })
