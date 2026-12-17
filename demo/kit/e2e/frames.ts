@@ -116,6 +116,8 @@ function workPerFrame(events: TraceEvent[]): number[] {
   })
 }
 
+type Log = { shifts: number; intervals: number[]; on: boolean }
+
 async function measure(browser: Browser, name: string, run: number) {
   const gesture = gestures[name]
   if (!gesture) throw new Error(`Unknown gesture ${name}`)
@@ -150,16 +152,19 @@ async function measure(browser: Browser, name: string, run: number) {
   })
   // Starting a trace is itself work, so let it pass before the gesture.
   await page.waitForTimeout(500)
-  await page.evaluate(() => performance.mark('gesture'))
-  await gesture.play(page)
-  const trace = await browser.stopTracing()
-  const { shifts, intervals } = await page.evaluate(() => {
-    const { log } = window as unknown as {
-      log: { shifts: number; intervals: number[]; on: boolean }
-    }
-    log.on = false
-    return log
+  await page.evaluate(() => {
+    const { log } = window as unknown as { log: Log }
+    log.shifts = 0
+    log.intervals = []
+    performance.mark('gesture')
   })
+  await gesture.play(page)
+  const { shifts, intervals } = await page.evaluate(() => {
+    const { log } = window as unknown as { log: Log }
+    log.on = false
+    return { ...log }
+  })
+  const trace = await browser.stopTracing()
   if (traces)
     writeFileSync(
       path.join(traces, `${name.replace(/ /g, '-')}-${run}.json`),
@@ -171,6 +176,13 @@ async function measure(browser: Browser, name: string, run: number) {
 }
 
 async function main() {
+  if (
+    await fetch(url).then(
+      () => true,
+      () => false,
+    )
+  )
+    throw new Error(`Something is already running on port ${port}`)
   if (traces) mkdirSync(traces, { recursive: true })
   const server = spawn(
     'npx',
@@ -185,9 +197,12 @@ async function main() {
     ],
     { cwd: app, stdio: 'ignore', detached: true },
   )
-  const browser = await chromium.launch()
+  let browser: Browser | undefined
   try {
     for (let i = 0; ; i++) {
+      // With --strictPort, it exits if something else has the port.
+      if (server.exitCode !== null)
+        throw new Error(`The app could not start; is port ${port} free?`)
       if (
         await fetch(url).then(
           (r) => r.ok,
@@ -198,6 +213,7 @@ async function main() {
       if (i > 50) throw new Error('The app did not start; build it first')
       await new Promise((resolve) => setTimeout(resolve, 100))
     }
+    browser = await chromium.launch()
     for (const name of Object.keys(gestures)) {
       const all = []
       for (let run = 0; run < runs; run++)
@@ -215,8 +231,8 @@ async function main() {
       )
     }
   } finally {
-    await browser.close()
-    if (server.pid) process.kill(-server.pid)
+    if (server.pid && server.exitCode === null) process.kill(-server.pid)
+    await browser?.close()
   }
 }
 
