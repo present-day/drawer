@@ -1,0 +1,455 @@
+import { execFileSync } from 'node:child_process'
+import path from 'node:path'
+import { expect, type Locator, type Page, test } from '@playwright/test'
+import {
+  centerOf,
+  expectNoAxeViolations,
+  expectOnScreen,
+  finger,
+  settled,
+  swipe,
+} from './helpers'
+
+const dialog = (page: Page, name = 'Songs') =>
+  page.getByRole('dialog', { name })
+const sheet = (page: Page) => page.locator('[data-scroll-drawer-sheet]').first()
+const scroller = (page: Page) => page.locator('[data-scroll-drawer]').first()
+const list = (page: Page) => page.locator('[data-drawer-scroll]').first()
+const handle = (page: Page) => page.locator('[data-drawer-handle]').first()
+const button = (page: Page, name: string) =>
+  page.getByRole('button', { name, exact: true })
+const click = (locator: Locator) =>
+  locator.evaluate((el: HTMLElement) => el.click())
+
+/** The sheet's height as a fraction of its tallest, which stops 96px short. */
+const covered = (page: Page) =>
+  sheet(page).evaluate(
+    (el) => (innerHeight - el.getBoundingClientRect().top) / (innerHeight - 96),
+  )
+
+async function open(page: Page, query = '') {
+  await page.goto(`/?${query}`)
+  await button(page, 'Open').click()
+  // Not by role: a role lookup before an axe run crashes Playwright's Firefox.
+  await expect(sheet(page)).toBeVisible()
+  await settled(sheet(page))
+}
+
+async function drag(page: Page, from: Locator, dy: number, steps = 10) {
+  const { x, y } = await centerOf(from)
+  if (test.info().project.name === 'touch')
+    return swipe(page, { x, y }, { x, y: y + dy }, steps)
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x, y + dy, { steps })
+  await page.mouse.up()
+}
+
+test.describe('gesture', () => {
+  test('a drag moves between stops', async ({ page }) => {
+    await open(page, 'snaps&long')
+    expect(await covered(page)).toBeCloseTo(0.6, 1)
+    const { height } = page.viewportSize() ?? { height: 0 }
+    await drag(page, handle(page), -height * 0.25)
+    await expect(page.getByTestId('snap')).toHaveText('0.9')
+    await settled(sheet(page))
+    expect(await covered(page)).toBeGreaterThan(0.8)
+    await drag(page, handle(page), height * 0.3)
+    await settled(sheet(page))
+    expect(await covered(page)).toBeLessThan(0.65)
+  })
+
+  test('a drag down dismisses', async ({ page }) => {
+    await open(page)
+    const { y } = await centerOf(handle(page))
+    const { height } = page.viewportSize() ?? { height: 0 }
+    await drag(page, handle(page), height - y - 5, 5)
+    await expect(dialog(page)).toBeHidden()
+    await expect(button(page, 'Open')).toBeFocused()
+  })
+
+  test('a list at the top stop scrolls, then drags the sheet', async ({
+    page,
+  }, { project }) => {
+    test.skip(project.name !== 'touch')
+    await open(page, 'snaps&long')
+    await drag(page, handle(page), -250)
+    await settled(sheet(page))
+    await drag(page, list(page), -200)
+    await settled(list(page))
+    expect(await list(page).evaluate((el) => el.scrollTop)).toBeGreaterThan(100)
+    expect(await covered(page)).toBeGreaterThan(0.8)
+    await drag(page, list(page), 250)
+    await settled(list(page))
+    expect(await list(page).evaluate((el) => el.scrollTop)).toBe(0)
+    expect(await covered(page)).toBeGreaterThan(0.8)
+    await drag(page, list(page), 200)
+    await settled(sheet(page))
+    expect(await covered(page)).toBeLessThan(0.7)
+  })
+
+  test('a drag on content that clips its corners moves the sheet', async ({
+    page,
+  }, { project }) => {
+    test.skip(project.name !== 'touch')
+    await page.goto('/?snaps')
+    await page.addStyleTag({ content: '.panel { overflow: hidden }' })
+    await button(page, 'Open').click()
+    await settled(sheet(page))
+    await drag(page, page.getByRole('heading', { name: 'Song' }), -250)
+    await settled(sheet(page))
+    expect(await covered(page)).toBeGreaterThan(0.8)
+  })
+
+  test('a click on a field taller than the sheet leaves it in place', async ({
+    page,
+  }, { project }) => {
+    await open(page, 'snaps&notes')
+    const before = await covered(page)
+    const box = await page.getByLabel('Notes').boundingBox()
+    if (!box) throw new Error('No notes field')
+    const { x, y } = { x: box.x + 40, y: box.y + 40 }
+    if (project.name === 'touch') await page.touchscreen.tap(x, y)
+    else await page.mouse.click(x, y)
+    await expect(page.getByLabel('Notes')).toBeFocused()
+    await page.waitForTimeout(500)
+    expect(await covered(page)).toBeCloseTo(before, 2)
+  })
+
+  test('a click on the backdrop closes', async ({ page }) => {
+    await open(page)
+    await page.mouse.click(20, 20)
+    await expect(dialog(page)).toBeHidden()
+  })
+
+  test('the page behind a modal does not scroll', async ({ page }, {
+    project,
+  }) => {
+    test.skip(project.name === 'touch')
+    await open(page)
+    await page.mouse.move(40, 40)
+    await page.mouse.wheel(0, 400)
+    await page.waitForTimeout(300)
+    expect(await page.evaluate(() => scrollY)).toBe(0)
+  })
+
+  test('the page behind a modeless sheet stays usable', async ({ page }) => {
+    await open(page, 'modeless')
+    await button(page, 'Close from page').click()
+    await expect(dialog(page)).toBeHidden()
+  })
+})
+
+test.describe('keyboard', () => {
+  test('opens, keeps focus inside, closes and gives focus back', async ({
+    page,
+  }) => {
+    await page.goto('/')
+    await button(page, 'Open').focus()
+    await page.keyboard.press('Enter')
+    await expect(dialog(page)).toBeVisible()
+    await settled(sheet(page))
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press('Tab')
+      const inside = await dialog(page).evaluate((el) =>
+        el.contains(document.activeElement),
+      )
+      expect(inside).toBe(true)
+    }
+    await page.keyboard.press('Escape')
+    await expect(dialog(page)).toBeHidden()
+    await expect(button(page, 'Open')).toBeFocused()
+  })
+
+  test('every control is on screen when focused, at any stop', async ({
+    page,
+  }) => {
+    await open(page, 'snaps&long')
+    // Past the last one, focus wraps around to the first.
+    const stops = ['Song 1', 'Song 12', 'Song 40', 'Close Song', 'Song 1']
+    let reached = 0
+    for (let i = 0; i < 48 && reached < stops.length; i++) {
+      await page.keyboard.press('Tab')
+      const name = stops[reached] as string
+      const focused = await button(page, name).evaluate(
+        (el) => el === document.activeElement,
+      )
+      if (!focused) continue
+      reached++
+      await settled(sheet(page))
+      await settled(list(page))
+      await expectOnScreen(button(page, name))
+      const hidden = await button(page, name).evaluate((el) => {
+        const { x, y, width, height } = el.getBoundingClientRect()
+        const at = document.elementFromPoint(x + width / 2, y + height / 2)
+        return !at || !el.contains(at)
+      })
+      expect(hidden, `${name} is covered`).toBe(false)
+    }
+    expect(reached).toBe(stops.length)
+  })
+
+  test('Escape closes only the top drawer of a stack', async ({ page }) => {
+    await open(page, 'stack')
+    await click(button(page, 'Open second'))
+    await expect(dialog(page, 'Details')).toBeVisible()
+    await page.waitForTimeout(600)
+    await page.keyboard.press('Escape')
+    await expect(dialog(page, 'Details')).toBeHidden()
+    await expect(dialog(page)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog(page)).toBeHidden()
+  })
+})
+
+test.describe('interrupting', () => {
+  test('closing while it opens closes it', async ({ page }) => {
+    await page.goto('/?snaps&long')
+    await click(button(page, 'Open'))
+    await page.waitForTimeout(120)
+    await click(button(page, 'Close from page'))
+    await expect(dialog(page)).toBeHidden()
+    await expect(page.locator('[data-scroll-drawer-backdrop]')).toHaveCount(0)
+  })
+
+  test('reopening while it closes opens it', async ({ page }) => {
+    await open(page, 'snaps&long')
+    await click(button(page, 'Close from page'))
+    await page.waitForTimeout(80)
+    await click(button(page, 'Open'))
+    await page.waitForTimeout(900)
+    await settled(sheet(page))
+    await expect(dialog(page)).toBeVisible()
+    expect(await covered(page)).toBeCloseTo(0.6, 1)
+  })
+
+  test('grabbing it on the way up takes it over', async ({ page }) => {
+    await page.goto('/?snaps&long')
+    await click(button(page, 'Open'))
+    await page.waitForTimeout(250)
+    await expect(dialog(page)).toBeVisible()
+    const { x, y } = await centerOf(handle(page))
+    const { height } = page.viewportSize() ?? { height: 0 }
+    const from = { x, y: Math.min(y + 60, height - 10) }
+    if (test.info().project.name === 'touch') {
+      const touch = await finger(page)
+      await touch.down(from)
+      await touch.move({ x, y: height - 5 }, 8)
+      await touch.up()
+    } else {
+      await page.mouse.move(from.x, from.y)
+      await page.mouse.down()
+      await page.mouse.move(x, height - 5, { steps: 8 })
+      await page.mouse.up()
+    }
+    // Left alone, it would have come to rest at its middle stop, 0.6. Pulled
+    // down, it closes or rests at its lowest, depending on how far up it was.
+    await page.waitForTimeout(900)
+    const visible = await sheet(page).isVisible()
+    if (visible) await settled(sheet(page))
+    const at = visible ? await covered(page) : 0
+    expect(Math.min(at, Math.abs(at - 0.3))).toBeLessThan(0.07)
+  })
+})
+
+test.describe('reduced motion', () => {
+  test.beforeEach(({ page }) => page.emulateMedia({ reducedMotion: 'reduce' }))
+
+  for (const query of ['snaps&long', 'pinned'])
+    test(`opens and closes without sliding (${query})`, async ({ page }) => {
+      await page.goto(`/?${query}`)
+      const watch = (name: string) =>
+        button(page, name).evaluate(async (el: HTMLElement) => {
+          const tops = new Set<number>()
+          el.click()
+          const end = performance.now() + 600
+          while (performance.now() < end) {
+            await new Promise(requestAnimationFrame)
+            const sheet = document.querySelector('[data-scroll-drawer-sheet]')
+            const top = sheet?.getBoundingClientRect().top ?? innerHeight
+            tops.add(Math.round(Math.min(top, innerHeight)))
+          }
+          return tops.size
+        })
+      // At most the closed and the open position.
+      expect(await watch('Open')).toBeLessThanOrEqual(2)
+      await expect(dialog(page)).toBeVisible()
+      expect(await covered(page)).toBeGreaterThan(0.2)
+      expect(await watch('Close from page')).toBeLessThanOrEqual(2)
+      await expect(dialog(page)).toBeHidden()
+    })
+})
+
+test('drags and closes the same way right to left', async ({ page }) => {
+  await open(page, 'snaps&long&dir=rtl')
+  const box = await sheet(page).boundingBox()
+  expect(box?.x).toBe(0)
+  expect(await covered(page)).toBeCloseTo(0.6, 1)
+  await drag(page, handle(page), -200)
+  await settled(sheet(page))
+  expect(await covered(page)).toBeGreaterThan(0.8)
+  await page.keyboard.press('Escape')
+  await expect(dialog(page)).toBeHidden()
+})
+
+test.describe('automatic height', () => {
+  for (const [name, content] of Object.entries({
+    'a list with margins': '.panel ul { margin-block: 25px }',
+    'margins on its items only': '.panel li { margin-block: 18px }',
+    'items with a fraction of a pixel': '.panel li { height: 50.4px }',
+  }))
+    test(`settles once, with ${name}`, async ({ page }) => {
+      await page.goto('/')
+      await page.addStyleTag({ content })
+      await button(page, 'Open').click()
+      await settled(sheet(page))
+      const heights = await sheet(page).evaluate(async (el: HTMLElement) => {
+        const seen = new Set<number>()
+        for (let i = 0; i < 30; i++) {
+          seen.add(el.offsetHeight)
+          await new Promise(requestAnimationFrame)
+        }
+        return [...seen]
+      })
+      expect(heights).toHaveLength(1)
+    })
+
+  test("an app's own layers win over the default layout", async ({ page }) => {
+    await page.goto('/')
+    await page.addStyleTag({
+      content: '@layer app { [data-drawer-handle] { padding: 0 } }',
+    })
+    await button(page, 'Open').click()
+    await expect(handle(page)).toHaveCSS('padding', '0px')
+  })
+
+  test('shrinks with its content under a footer with auto margins', async ({
+    page,
+  }) => {
+    await page.goto('/')
+    await page.addStyleTag({
+      content: `.panel > button { margin-top: auto }
+        .panel [data-drawer-scroll] { flex: none }`,
+    })
+    await button(page, 'Open').click()
+    await settled(sheet(page))
+    const height = () => sheet(page).evaluate((el) => el.clientHeight)
+    const before = await height()
+    await page.addStyleTag({ content: '.panel h2 { display: none }' })
+    await expect.poll(height).toBeLessThan(before - 20)
+  })
+
+  test('the title is hidden without Tailwind', async ({ page }) => {
+    await open(page)
+    const box = await page.getByText('Songs', { exact: true }).boundingBox()
+    expect(box?.height).toBeLessThanOrEqual(1)
+  })
+})
+
+test.describe('on a 568x320 screen', () => {
+  test.use({ viewport: { width: 568, height: 320 } })
+
+  test('every control can be reached', async ({ page }) => {
+    await open(page, 'long')
+    await expectOnScreen(handle(page))
+    for (const name of ['Song 1', 'Close Song', 'Song 40']) {
+      for (let i = 0; i < 45; i++) {
+        await page.keyboard.press(name === 'Song 40' ? 'Shift+Tab' : 'Tab')
+        const found = await button(page, name).evaluate(
+          (el) => el === document.activeElement,
+        )
+        if (found) break
+      }
+      await expect(button(page, name)).toBeFocused()
+      await settled(sheet(page))
+      await settled(list(page))
+      await expectOnScreen(button(page, name))
+      const listBox = await list(page).boundingBox()
+      expect(listBox?.height, 'room for the list').toBeGreaterThan(20)
+    }
+    await button(page, 'Close Song').click()
+    await expect(sheet(page)).toBeHidden()
+  })
+
+  test('no axe violations', async ({ page }) => {
+    await open(page, 'snaps&long')
+    await expectNoAxeViolations(page)
+  })
+})
+
+test('every control can be reached with text at 200%', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page, 'long&text=200%25')
+  for (const name of ['Song 40', 'Close Song']) {
+    await button(page, name).focus()
+    await settled(sheet(page))
+    await expectOnScreen(button(page, name))
+  }
+  expect(
+    await scroller(page).evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1)
+})
+
+test.describe('semantics', () => {
+  for (const query of ['', 'snaps&long', 'pinned', 'modeless', 'dir=rtl'])
+    test(`no axe violations open (${query || 'default'})`, async ({ page }) => {
+      await open(page, query)
+      await expectNoAxeViolations(page)
+    })
+
+  test('no axe violations closed or stacked', async ({ page }) => {
+    await page.goto('/?stack')
+    await expectNoAxeViolations(page)
+    await button(page, 'Open').click()
+    await click(button(page, 'Open second'))
+    await expect(page.locator('[data-scroll-drawer-sheet]')).toHaveCount(2)
+    await page.waitForTimeout(600)
+    await expectNoAxeViolations(page)
+  })
+
+  test('is a named modal dialog', async ({ page }) => {
+    await open(page)
+    await expect(dialog(page)).toHaveAttribute('aria-modal', 'true')
+  })
+})
+
+test.describe('server rendering', () => {
+  const render = (load: string) =>
+    execFileSync(
+      'node',
+      [
+        '--input-type=module',
+        '-e',
+        `import * as React from 'react'
+         import { renderToString } from 'react-dom/server'
+         import { createRequire } from 'node:module'
+         import { ssrTree } from './e2e/app/tree.mjs'
+         const require = createRequire(import.meta.url)
+         const lib = ${load}
+         process.stdout.write(renderToString(ssrTree(React, lib)))`,
+      ],
+      { cwd: path.join(__dirname, '..'), encoding: 'utf8' },
+    )
+
+  test('loads and renders in Node, as ESM and CommonJS', () => {
+    // Through package.json's `main`, as Node finds an installed package.
+    const html = render(`await import(require.resolve('.'))`)
+    expect(html).toContain('Page')
+    expect(render(`require('.')`)).toBe(html)
+  })
+
+  test('hydrates an open drawer without a mismatch', async ({ page }) => {
+    const problems: string[] = []
+    page.on('console', (message) => {
+      if (message.type() === 'error') problems.push(message.text())
+    })
+    page.on('pageerror', (error) => problems.push(error.message))
+    // What a server sends: the portal isn't part of the markup.
+    await page.addInitScript(() => {
+      ;(window as { ssrHtml?: string }).ssrHtml = '<p>Page</p>'
+    })
+    await page.goto('/')
+    await expect(dialog(page, 'Details')).toBeVisible()
+    expect(problems).toEqual([])
+  })
+})
