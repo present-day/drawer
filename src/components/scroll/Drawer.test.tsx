@@ -4454,6 +4454,31 @@ describe('Drawer (scroll engine)', () => {
       expect(keyScrolling()).toBe(false)
     })
 
+    it('returns to the lowest stop when a key scroll reaches closed anyway', () => {
+      const { onOpenChange } = renderDrawer()
+      settleAt(420)
+      settleAt(200)
+      const scrollTo = vi.fn()
+      scroller().scrollTo = scrollTo
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'PageUp' })
+      settleAt(0)
+      expect(onOpenChange).not.toHaveBeenCalled()
+      expect(scrollTo).toHaveBeenCalledWith({ top: 200, behavior: 'smooth' })
+    })
+
+    it('lets a swipe finish closing when a key is pressed during it', () => {
+      const { onOpenChange } = renderDrawer()
+      settleAt(420)
+      settleAt(200)
+      const touches = [{ identifier: 1, clientX: 0, clientY: 0 }]
+      fireEvent.touchStart(scroller(), { touches })
+      fireEvent.scroll(scroller())
+      fireEvent.touchEnd(scroller(), { touches: [] })
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Shift' })
+      settleAt(0)
+      expect(onOpenChange).toHaveBeenCalledWith(false)
+    })
+
     describe('the list', () => {
       let height = 0
       let resized: () => void
@@ -4465,9 +4490,7 @@ describe('Drawer (scroll engine)', () => {
         <Drawer open ariaLabel="Sheet" snapPoints={[200, 420]}>
           <Drawer.Content>
             <Drawer.Scrollable data-testid="list" {...props}>
-              {rows.map((row) => (
-                <p key={row}>{row}</p>
-              ))}
+              {props?.children ?? rows.map((row) => <p key={row}>{row}</p>)}
             </Drawer.Scrollable>
           </Drawer.Content>
         </Drawer>
@@ -4536,6 +4559,23 @@ describe('Drawer (scroll engine)', () => {
         render(tree(['a'], { tabIndex: -1 }))
         resized()
         expect(list()).toHaveAttribute('tabindex', '-1')
+      })
+
+      it('notices plain text that grows', () => {
+        height = 400
+        const { rerender } = render(tree([], { children: 'Loading' }))
+        expect(list()).not.toHaveAttribute('tabindex')
+        height = 800
+        rerender(tree([], { children: 'The full terms' }))
+        expect(list()).toHaveAttribute('tabindex', '0')
+      })
+
+      it('keeps a tabIndex it is given later', () => {
+        const { rerender } = render(tree(['a']))
+        rerender(tree(['a'], { tabIndex: -1 }))
+        expect(list()).toHaveAttribute('tabindex', '-1')
+        rerender(tree(['a']))
+        expect(list()).toHaveAttribute('tabindex', '0')
       })
     })
   })

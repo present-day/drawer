@@ -200,7 +200,7 @@ Pressing **Escape** inside a **non-empty** `input`, `textarea`, or `contentedita
 
 ### Scrolling with the keyboard
 
-In the v3 `Drawer`, `Drawer.Scrollable` is in the tab order while its content overflows, so the arrow keys, Page Up, Page Down, Home and End can scroll it. Pass your own `tabIndex` to control that yourself. Keys that scroll up lower the sheet to its lowest snap point at most and never dismiss it; Escape does.
+In the v3 `Drawer`, `Drawer.Scrollable` is in the tab order while its content overflows, so the arrow keys, Page Up, Page Down, Home and End can scroll it. Below the stop that unlocks it (`contentScroll`), they move the sheet instead. Pass your own `tabIndex` to control that yourself. Keys that scroll up lower the sheet to its lowest snap point at most and never dismiss it; Escape does.
 
 ### Scrollbar in `Drawer.Scrollable`
 

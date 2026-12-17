@@ -928,6 +928,11 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       const emptyStop = (positionsOf(s)[0] ?? 0) <= EDGE_PX
       if ((p.dismissible ?? true) && el.scrollTop <= EDGE_PX && !emptyStop) {
         if (!armedRef.current) return
+        // With the soft keyboard up nothing snaps, so a key can still get here.
+        if (el.hasAttribute('data-scroll-drawer-key-scroll')) {
+          scrollToIndex(0)
+          return
+        }
         sessionRef.current = null
         if (session?.ended && session.started) {
           p.onDragEnd?.(session.event, {
@@ -1495,7 +1500,8 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
         keyTimer = setTimeout(endKeyScroll, KEY_SCROLL_HOLD_MS)
       }
       const onKeyDown = () => {
-        if (closingRef.current) return
+        // A swipe already on its way down keeps going.
+        if (closingRef.current || sessionRef.current) return
         el.setAttribute('data-scroll-drawer-key-scroll', '')
         holdKeyScroll()
       }
@@ -2370,20 +2376,25 @@ function focusableWhileOverflowing(el: HTMLElement): () => void {
   // Rows can outgrow the list without resizing it.
   const resize =
     typeof ResizeObserver === 'function' ? new ResizeObserver(update) : null
-  const watch = () => {
-    resize?.disconnect()
-    for (const target of [el, ...el.children]) resize?.observe(target)
+  for (const target of [el, ...el.children]) resize?.observe(target)
+  const rows = new MutationObserver((records) => {
+    for (const { addedNodes, removedNodes } of records) {
+      for (const row of removedNodes) {
+        if (row instanceof Element) resize?.unobserve(row)
+      }
+      for (const row of addedNodes) {
+        if (row instanceof Element) resize?.observe(row)
+      }
+    }
     update()
-  }
-  const rows = new MutationObserver(watch)
+  })
   rows.observe(el, { childList: true })
   el.addEventListener('blur', update)
-  watch()
+  update()
   return () => {
     resize?.disconnect()
     rows.disconnect()
     el.removeEventListener('blur', update)
-    el.removeAttribute('tabindex')
   }
 }
 
@@ -2399,11 +2410,13 @@ export const DrawerScrollable = forwardRef<
 >(function DrawerScrollable({ className, externalRef, ...rest }, forwardedRef) {
   const listRef = useRef<HTMLDivElement | null>(null)
   const ownTabIndex = rest.tabIndex !== undefined
+  const text = typeof rest.children === 'string' ? rest.children : null
+  // Plain text has no element whose resize would show it outgrew the list.
   useEffect(() => {
     const el = listRef.current
     if (!el || ownTabIndex) return
     return focusableWhileOverflowing(el)
-  }, [ownTabIndex])
+  }, [ownTabIndex, text])
   const setRefs = useCallback(
     (el: HTMLDivElement | null) => {
       listRef.current = el
