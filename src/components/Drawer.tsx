@@ -36,6 +36,7 @@ import { DrawerSlotsProvider } from '../drawerSlotsContext'
 import { resolveSnapAfterDrag, useDrawerSnap } from '../hooks/useDrawerSnap'
 import { useVisualViewport } from '../hooks/useVisualViewport'
 import type { DragEndInfo, DrawerProps, DrawerRef, SnapPoint } from '../types'
+import { VISUALLY_HIDDEN } from '../visuallyHidden'
 
 const DEFAULT_SNAP_POINTS: readonly SnapPoint[] = ['auto']
 
@@ -1025,12 +1026,16 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
             >
               <DrawerSlotsProvider value={slots ?? {}}>
                 {title != null ? (
-                  <div id={titleId} className="sr-only">
+                  <div id={titleId} className="sr-only" style={VISUALLY_HIDDEN}>
                     {title}
                   </div>
                 ) : null}
                 {description != null ? (
-                  <div id={descriptionId} className="sr-only">
+                  <div
+                    id={descriptionId}
+                    className="sr-only"
+                    style={VISUALLY_HIDDEN}
+                  >
                     {description}
                   </div>
                 ) : null}

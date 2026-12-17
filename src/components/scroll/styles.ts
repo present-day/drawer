@@ -1,5 +1,20 @@
 const STYLE_ID = 'present-day-scroll-drawer'
 
+/**
+ * The layout the Tailwind classes on these parts describe, for apps without
+ * Tailwind. It goes first in the head, so its cascade layer is the earliest and
+ * any style of the app's wins, layered or not.
+ */
+const DEFAULT_LAYOUT_CSS = `@layer present-day-drawer {
+  [data-scroll-drawer-sheet] [data-drawer-content] {
+    display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0;
+  }
+  [data-scroll-drawer-sheet] [data-drawer-handle] {
+    position: relative; box-sizing: border-box; display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; width: 100%; padding: 12px 0 8px; cursor: grab; touch-action: manipulation;
+  }
+}`
+
 // Anything a consumer may restyle sits in `:where()`, so a single class wins
 // over it.
 export const SCROLL_DRAWER_CSS = `
@@ -99,4 +114,7 @@ export function injectScrollDrawerStyles(): void {
   style.id = STYLE_ID
   style.textContent = SCROLL_DRAWER_CSS
   document.head.appendChild(style)
+  const layout = document.createElement('style')
+  layout.textContent = DEFAULT_LAYOUT_CSS
+  document.head.prepend(layout)
 }

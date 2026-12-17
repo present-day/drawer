@@ -15,6 +15,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react'
 import { createPortal } from 'react-dom'
 import {
@@ -43,6 +44,7 @@ import {
   lockBody,
   unlockBody,
 } from '../../utils'
+import { VISUALLY_HIDDEN } from '../../visuallyHidden'
 import { DrawerHandle } from '../drawer/DrawerHandle'
 import { DrawerOverlay } from '../drawer/DrawerOverlay'
 import {
@@ -54,6 +56,8 @@ import {
 import { isLayerOpen, type Layer, layerContaining, openLayer } from './layers'
 import { joinStack } from './stack'
 import { injectScrollDrawerStyles } from './styles'
+
+const subscribeNever = () => () => {}
 
 const DEFAULT_SNAP_POINTS: readonly SnapPoint[] = ['auto']
 const SETTLE_FALLBACK_MS = 120
@@ -348,7 +352,13 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       () => defaultOpen ?? false,
     )
     const open = isControlled ? controlledOpen : uncontrolledOpen
-    const [mounted, setMounted] = useState(open)
+    // The server has no portal, so the first client render must match an empty one.
+    const hydrated = useSyncExternalStore(
+      subscribeNever,
+      () => true,
+      () => false,
+    )
+    const [mounted, setMounted] = useState(open && hydrated)
     const [stops, setStops] = useState<Stops | null>(null)
 
     const scrollerRef = useRef<HTMLDivElement>(null)
@@ -479,7 +489,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       [isControlled],
     )
 
-    if (open && !mounted) setMounted(true)
+    if (open && !mounted && hydrated) setMounted(true)
 
     const wasOpenRef = useRef(open)
     useEffect(() => {
@@ -2304,12 +2314,20 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
                 </div>
                 <DrawerSlotsProvider value={slots ?? {}}>
                   {title != null ? (
-                    <div id={titleId} className="sr-only">
+                    <div
+                      id={titleId}
+                      className="sr-only"
+                      style={VISUALLY_HIDDEN}
+                    >
                       {title}
                     </div>
                   ) : null}
                   {description != null ? (
-                    <div id={descriptionId} className="sr-only">
+                    <div
+                      id={descriptionId}
+                      className="sr-only"
+                      style={VISUALLY_HIDDEN}
+                    >
                       {description}
                     </div>
                   ) : null}

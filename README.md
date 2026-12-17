@@ -42,24 +42,28 @@ pnpm add @present-day/drawer motion
 import { Drawer } from '@present-day/drawer'
 import { useState } from 'react'
 
-function App() {
+export default function App() {
   const [isOpen, setIsOpen] = useState(false)
 
   return (
     <>
       <button onClick={() => setIsOpen(true)}>Open Drawer</button>
 
-      <Drawer open={isOpen} onOpenChange={setIsOpen}>
-        <Drawer.Content className="p-6">
+      <Drawer open={isOpen} onOpenChange={setIsOpen} title="Hello">
+        <Drawer.Content style={{ background: 'white', color: 'black' }}>
           <Drawer.Handle />
-          <h2>Hello World</h2>
-          <p>This is a drawer!</p>
+          <div style={{ padding: 24 }}>
+            <h2>Hello World</h2>
+            <p>This is a drawer!</p>
+          </div>
         </Drawer.Content>
       </Drawer>
     </>
   )
 }
 ```
+
+The panel has no background or padding of its own. Give it a background with `style`, or with `className` and any CSS, Tailwind included. Put padding on an element inside it, as above: the automatic height counts the panel's children, but not its own padding or the margins between them.
 
 ## Advanced Usage with Snap Points
 
@@ -324,8 +328,18 @@ The `BottomSheet` compatibility layer and `BOTTOM_SHEET_*` names were removed in
 bun run storybook   # http://localhost:6006 (toolbar: Theme)
 bun run test
 bun run build
+bun run test:e2e   # Chromium, Firefox and WebKit; run `bunx playwright install` once first
+bun run test:size   # fails when the gzipped size is over its budget
 bun run demo:build   # demo/dist, an on-device frame-rate comparison of Drawer and LegacyDrawer
 bun run test:paint:ios   # macOS + Xcode, with Storybook running: records the iOS Simulator
+```
+
+**The kit demo:** `demo/kit` is an inbox built from five packages: this one, [reveal-row](https://github.com/present-day/reveal-row), [scroll-area](https://github.com/present-day/scroll-area), [carousel](https://github.com/present-day/carousel) and [buzz](https://github.com/present-day/buzz). It installs packed tarballs, so it tests what npm would ship. It expects the other four checked out next to this repo; set `KIT_ROOT` if they live elsewhere.
+
+```bash
+bun run demo:kit      # packs all five and installs them in demo/kit
+bun run test:kit      # nested gestures by touch, mouse and keyboard
+bun run demo:frames   # frame times per gesture at 4x CPU slowdown; build demo/kit first
 ```
 
 **Checking iOS paint:** `bun run test:paint:ios` opens the *Footer + long list (loop)* story in the iOS Simulator, records each variant, and fails if any frame shows the sheet's list, row photos or footer unpainted. Pass story args to check one variant, for example `bun run test:paint:ios -- "dismissible:!false;photos:!true"`. Playwright's WebKit doesn't reproduce iOS Safari's paint bugs during sheet animations, so this is the check for them; it isn't run in CI.

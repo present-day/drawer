@@ -9,17 +9,19 @@ let twMergeInitPromise: Promise<void> | undefined
  * calls dedupe Tailwind classes; until then they fall back to plain `clsx`.
  */
 function ensureTwMergeInit(): Promise<void> {
-  if (twMergeInitPromise) return twMergeInitPromise
-  twMergeInitPromise = import('tailwind-merge')
-    .then((module) => {
-      twMerge = module?.twMerge ?? module?.default?.twMerge
-    })
-    .catch(() => {
-      // tailwind-merge is not installed — keep `twMerge` undefined and use
-      // the clsx-only fallback in `cn`.
-      twMerge = undefined
-    })
+  twMergeInitPromise ??= loadTwMerge()
   return twMergeInitPromise
+}
+
+// Webpack and Turbopack let an uninstalled package through only when its import
+// sits inside `try`; with `.catch()` the app's build fails.
+async function loadTwMerge(): Promise<void> {
+  try {
+    const module = await import('tailwind-merge')
+    twMerge = module?.twMerge ?? module?.default?.twMerge
+  } catch {
+    twMerge = undefined
+  }
 }
 
 // Kick off the import at module load time so tailwind-merge is ready before
