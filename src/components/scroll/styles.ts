@@ -56,7 +56,8 @@ export const SCROLL_DRAWER_CSS = `
   flex: none; display: block; width: 100%; padding: 0; border: 0; margin: 0;
   background: transparent; appearance: none; cursor: default;
 }
-[data-scroll-drawer-dismissible] [data-scroll-drawer-spacer] { scroll-snap-align: start; }
+/* Not while keys scroll it: with no stop at closed, Up, Page Up and Home rest at the lowest stop. */
+[data-scroll-drawer-dismissible]:not([data-scroll-drawer-key-scroll]) [data-scroll-drawer-spacer] { scroll-snap-align: start; }
 [data-scroll-drawer-sheet] { position: relative; flex: none; scroll-snap-align: end; box-sizing: border-box; }
 :where([data-scroll-drawer-sheet]) {
   display: flex; flex-direction: column; outline: none;

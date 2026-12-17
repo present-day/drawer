@@ -58,6 +58,8 @@ import { injectScrollDrawerStyles } from './styles'
 const DEFAULT_SNAP_POINTS: readonly SnapPoint[] = ['auto']
 const SETTLE_FALLBACK_MS = 120
 const CLOSE_FALLBACK_MS = 700
+/** Covers the gap between a key press and the scroll it starts. */
+const KEY_SCROLL_HOLD_MS = 500
 const CONTROL_SELECTOR = 'button, a'
 const NEVER_DRAG_SELECTOR = `${EDITABLE_SELECTOR}, select, [data-drawer-no-drag]`
 const EDGE_PX = 1
@@ -926,6 +928,11 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       const emptyStop = (positionsOf(s)[0] ?? 0) <= EDGE_PX
       if ((p.dismissible ?? true) && el.scrollTop <= EDGE_PX && !emptyStop) {
         if (!armedRef.current) return
+        // With the soft keyboard up nothing snaps, so a key can still get here.
+        if (el.hasAttribute('data-scroll-drawer-key-scroll')) {
+          scrollToIndex(0)
+          return
+        }
         sessionRef.current = null
         if (session?.ended && session.started) {
           p.onDragEnd?.(session.event, {
@@ -1481,7 +1488,25 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
           p.onDrag(session.event, dragInfo(session))
         p.onHeightChange?.(visibleHeight())
       }
+      // Not decided from the key: a text field, a select and a button each keep
+      // different scrolling keys for themselves.
+      let keyTimer: ReturnType<typeof setTimeout> | undefined
+      const endKeyScroll = () => {
+        clearTimeout(keyTimer)
+        el.removeAttribute('data-scroll-drawer-key-scroll')
+      }
+      const holdKeyScroll = () => {
+        clearTimeout(keyTimer)
+        keyTimer = setTimeout(endKeyScroll, KEY_SCROLL_HOLD_MS)
+      }
+      const onKeyDown = () => {
+        // A swipe already on its way down keeps going.
+        if (closingRef.current || sessionRef.current) return
+        el.setAttribute('data-scroll-drawer-key-scroll', '')
+        holdKeyScroll()
+      }
       const onScroll = () => {
+        if (el.hasAttribute('data-scroll-drawer-key-scroll')) holdKeyScroll()
         dropDetached()
         if (el.scrollTop > EDGE_PX) armedRef.current = true
         paintBackdrop()
@@ -1576,6 +1601,13 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       remeasureRef.current = remeasure
       observeContent()
       el.addEventListener('scroll', onScroll, { passive: true })
+      // Capture, so content that stops the event can't hide it.
+      const capture = { capture: true, passive: true }
+      const pointerInputs = ['wheel', 'touchstart', 'pointerdown']
+      el.addEventListener('keydown', onKeyDown, capture)
+      for (const type of pointerInputs) {
+        el.addEventListener(type, endKeyScroll, capture)
+      }
       el.addEventListener('touchstart', onTouchStart, { passive: true })
       el.addEventListener('touchmove', onTouchMove, { passive: true })
       el.addEventListener('touchend', onTouchEnd, { passive: true })
@@ -1589,6 +1621,11 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
         resizeObserverRef.current = null
         remeasureRef.current = null
         observedContentRef.current = []
+        endKeyScroll()
+        el.removeEventListener('keydown', onKeyDown, capture)
+        for (const type of pointerInputs) {
+          el.removeEventListener(type, endKeyScroll, capture)
+        }
         el.removeEventListener('scroll', onScroll)
         el.removeEventListener('touchstart', onTouchStart)
         el.removeEventListener('touchmove', onTouchMove)
@@ -1655,6 +1692,8 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
         return
       }
       closingRef.current = true
+      // The key that closed it would otherwise snap it back open.
+      el.removeAttribute('data-scroll-drawer-key-scroll')
       latest.current.onAnimationStart?.(visibleHeight(), 0)
       aimRef.current = -1
       scrollToTop(el, 0)
@@ -2328,17 +2367,59 @@ export type DrawerScrollableProps = React.HTMLAttributes<HTMLDivElement> & {
   externalRef?: React.RefObject<HTMLElement | null>
 }
 
+function focusableWhileOverflowing(el: HTMLElement): () => void {
+  const update = () => {
+    if (el.scrollHeight - el.clientHeight > EDGE_PX) el.tabIndex = 0
+    // Dropping it from the focused element would lose the reader's place.
+    else if (document.activeElement !== el) el.removeAttribute('tabindex')
+  }
+  // Rows can outgrow the list without resizing it.
+  const resize =
+    typeof ResizeObserver === 'function' ? new ResizeObserver(update) : null
+  for (const target of [el, ...el.children]) resize?.observe(target)
+  const rows = new MutationObserver((records) => {
+    for (const { addedNodes, removedNodes } of records) {
+      for (const row of removedNodes) {
+        if (row instanceof Element) resize?.unobserve(row)
+      }
+      for (const row of addedNodes) {
+        if (row instanceof Element) resize?.observe(row)
+      }
+    }
+    update()
+  })
+  rows.observe(el, { childList: true })
+  el.addEventListener('blur', update)
+  update()
+  return () => {
+    resize?.disconnect()
+    rows.disconnect()
+    el.removeEventListener('blur', update)
+  }
+}
+
 /**
  * The sheet's inner scroller. With `contentScroll="top"` it is locked until
  * the sheet reaches its top stop (or `contentScrollFrom`), then scrolls and chains back to the sheet at
- * its top; with `"always"` it scrolls at every stop.
+ * its top; with `"always"` it scrolls at every stop. It is in the tab order
+ * while its content overflows, unless it is given a `tabIndex`.
  */
 export const DrawerScrollable = forwardRef<
   HTMLDivElement,
   DrawerScrollableProps
 >(function DrawerScrollable({ className, externalRef, ...rest }, forwardedRef) {
+  const listRef = useRef<HTMLDivElement | null>(null)
+  const ownTabIndex = rest.tabIndex !== undefined
+  const text = typeof rest.children === 'string' ? rest.children : null
+  // Plain text has no element whose resize would show it outgrew the list.
+  useEffect(() => {
+    const el = listRef.current
+    if (!el || ownTabIndex) return
+    return focusableWhileOverflowing(el)
+  }, [ownTabIndex, text])
   const setRefs = useCallback(
     (el: HTMLDivElement | null) => {
+      listRef.current = el
       if (externalRef && 'current' in externalRef) {
         ;(externalRef as React.MutableRefObject<HTMLElement | null>).current =
           el

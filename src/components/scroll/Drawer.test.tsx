@@ -4395,6 +4395,191 @@ describe('Drawer (scroll engine)', () => {
     )
   })
 
+  describe('keyboard', () => {
+    const keyScrolling = () =>
+      scroller().hasAttribute('data-scroll-drawer-key-scroll')
+
+    beforeEach(() => {
+      vi.useFakeTimers()
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
+    })
+
+    it('takes closed out of the stops while keys scroll the sheet', () => {
+      renderDrawer()
+      settleAt(200)
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'PageUp' })
+      expect(keyScrolling()).toBe(true)
+      vi.advanceTimersByTime(400)
+      fireEvent.scroll(scroller())
+      vi.advanceTimersByTime(400)
+      expect(keyScrolling()).toBe(true)
+      vi.advanceTimersByTime(200)
+      expect(keyScrolling()).toBe(false)
+    })
+
+    it.each([
+      ['a wheel', () => fireEvent.wheel(scroller())],
+      ['a touch', () => fireEvent.touchStart(scroller(), { touches: [] })],
+      ['a pointer', () => fireEvent.pointerDown(scroller())],
+    ])('lets %s close the sheet right after a key', (_, input) => {
+      renderDrawer()
+      settleAt(200)
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'ArrowUp' })
+      expect(keyScrolling()).toBe(true)
+      input()
+      expect(keyScrolling()).toBe(false)
+    })
+
+    it('lets Escape scroll the sheet closed', () => {
+      const tree = (open: boolean) => (
+        <Drawer open={open} ariaLabel="Sheet" snapPoints={[200, 420]}>
+          <Drawer.Content />
+        </Drawer>
+      )
+      const { rerender } = render(tree(true))
+      settleAt(200)
+      const el = scroller()
+      const scrollTo = vi.fn()
+      el.scrollTo = scrollTo
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+      expect(keyScrolling()).toBe(true)
+      rerender(tree(false))
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
+      expect(keyScrolling()).toBe(false)
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'a' })
+      expect(keyScrolling()).toBe(false)
+    })
+
+    it('returns to the lowest stop when a key scroll reaches closed anyway', () => {
+      const { onOpenChange } = renderDrawer()
+      settleAt(420)
+      settleAt(200)
+      const scrollTo = vi.fn()
+      scroller().scrollTo = scrollTo
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'PageUp' })
+      settleAt(0)
+      expect(onOpenChange).not.toHaveBeenCalled()
+      expect(scrollTo).toHaveBeenCalledWith({ top: 200, behavior: 'smooth' })
+    })
+
+    it('lets a swipe finish closing when a key is pressed during it', () => {
+      const { onOpenChange } = renderDrawer()
+      settleAt(420)
+      settleAt(200)
+      const touches = [{ identifier: 1, clientX: 0, clientY: 0 }]
+      fireEvent.touchStart(scroller(), { touches })
+      fireEvent.scroll(scroller())
+      fireEvent.touchEnd(scroller(), { touches: [] })
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Shift' })
+      settleAt(0)
+      expect(onOpenChange).toHaveBeenCalledWith(false)
+    })
+
+    describe('the list', () => {
+      let height = 0
+      let resized: () => void
+      const list = () => screen.getByTestId('list')
+      const tree = (
+        rows: string[],
+        props?: React.HTMLAttributes<HTMLDivElement>,
+      ) => (
+        <Drawer open ariaLabel="Sheet" snapPoints={[200, 420]}>
+          <Drawer.Content>
+            <Drawer.Scrollable data-testid="list" {...props}>
+              {props?.children ?? rows.map((row) => <p key={row}>{row}</p>)}
+            </Drawer.Scrollable>
+          </Drawer.Content>
+        </Drawer>
+      )
+
+      beforeEach(() => {
+        height = 800
+        const callbacks: (() => void)[] = []
+        resized = () => {
+          for (const callback of callbacks) callback()
+        }
+        vi.stubGlobal(
+          'ResizeObserver',
+          class {
+            constructor(callback: () => void) {
+              callbacks.push(callback)
+            }
+            observe() {}
+            unobserve() {}
+            disconnect() {}
+          },
+        )
+        vi.spyOn(
+          HTMLElement.prototype,
+          'scrollHeight',
+          'get',
+        ).mockImplementation(() => height)
+        vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(
+          400,
+        )
+      })
+
+      it('joins the tab order only while it overflows', () => {
+        render(tree(['a']))
+        expect(list()).toHaveAttribute('tabindex', '0')
+        height = 400
+        resized()
+        expect(list()).not.toHaveAttribute('tabindex')
+        height = 800
+        resized()
+        expect(list()).toHaveAttribute('tabindex', '0')
+      })
+
+      it('notices rows added and removed', async () => {
+        height = 400
+        const { rerender } = render(tree(['a']))
+        expect(list()).not.toHaveAttribute('tabindex')
+        height = 800
+        rerender(tree(['a', 'b']))
+        await act(async () => {})
+        expect(list()).toHaveAttribute('tabindex', '0')
+      })
+
+      it('keeps focus when its rows shrink to fit', () => {
+        render(tree(['a']))
+        list().focus()
+        height = 400
+        resized()
+        expect(list()).toHaveFocus()
+        expect(list()).toHaveAttribute('tabindex', '0')
+        list().blur()
+        expect(list()).not.toHaveAttribute('tabindex')
+      })
+
+      it('leaves a tabIndex it was given alone', () => {
+        render(tree(['a'], { tabIndex: -1 }))
+        resized()
+        expect(list()).toHaveAttribute('tabindex', '-1')
+      })
+
+      it('notices plain text that grows', () => {
+        height = 400
+        const { rerender } = render(tree([], { children: 'Loading' }))
+        expect(list()).not.toHaveAttribute('tabindex')
+        height = 800
+        rerender(tree([], { children: 'The full terms' }))
+        expect(list()).toHaveAttribute('tabindex', '0')
+      })
+
+      it('keeps a tabIndex it is given later', () => {
+        const { rerender } = render(tree(['a']))
+        rerender(tree(['a'], { tabIndex: -1 }))
+        expect(list()).toHaveAttribute('tabindex', '-1')
+        rerender(tree(['a']))
+        expect(list()).toHaveAttribute('tabindex', '0')
+      })
+    })
+  })
+
   describe('handleOnly with native touch', () => {
     const touch = (y: number, x = 100) => [
       { identifier: 1, clientX: x, clientY: y },
