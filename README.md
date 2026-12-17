@@ -198,6 +198,10 @@ By default the panel is padded with **`env(safe-area-inset-bottom, 0px)`** so co
 
 Pressing **Escape** inside a **non-empty** `input`, `textarea`, or `contenteditable` does **not** dismiss the drawer — the field clears first (the browser's native `type="search"` behavior), and a **second** Escape on the now-empty field dismisses. The drawer also ignores Escape events whose default was prevented, so apps can claim Escape for their own shortcuts.
 
+### Scrolling with the keyboard
+
+In the v3 `Drawer`, `Drawer.Scrollable` is in the tab order while its content overflows, so the arrow keys, Page Up, Page Down, Home and End can scroll it. Pass your own `tabIndex` to control that yourself. Keys that scroll up lower the sheet to its lowest snap point at most and never dismiss it; Escape does.
+
 ### Scrollbar in `Drawer.Scrollable`
 
 In the v3 `Drawer`, `Drawer.Scrollable` is `overflow: hidden` until the sheet reaches the stop that unlocks it (`contentScroll`, `contentScrollFrom`), and `overflow-y: auto` from there. Those rules sit inside `:where()`, so an unlayered overflow class on its `className` wins: `overflow-y-auto` there unlocks it at every stop and defeats `contentScroll="top"`, so leave overflow to the engine. The engine's rules are unlayered, so they beat any cascade layer, including Tailwind v4's `@layer utilities`; to override them from a layer, use the important modifier (`overflow-y-auto!`). On `LegacyDrawer` it is a plain `overflow-y-auto` container.
