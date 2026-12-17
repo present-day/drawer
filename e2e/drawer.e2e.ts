@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { expect, type Locator, type Page, test } from '@playwright/test'
+import { build } from 'esbuild'
 import {
   centerOf,
   expectNoAxeViolations,
@@ -161,7 +162,7 @@ test.describe('keyboard', () => {
     await expect(button(page, 'Open')).toBeFocused()
   })
 
-  test('every control is on screen when focused, at any stop', async ({
+  test('every control is on screen when focused, at the opening stop', async ({
     page,
   }) => {
     await open(page, 'snaps&long')
@@ -414,6 +415,9 @@ test.describe('semantics', () => {
 })
 
 test.describe('server rendering', () => {
+  // The portal isn't part of the markup.
+  const serverHtml = '<p>Page</p>'
+
   const render = (load: string) =>
     execFileSync(
       'node',
@@ -434,7 +438,7 @@ test.describe('server rendering', () => {
   test('loads and renders in Node, as ESM and CommonJS', () => {
     // Through package.json's `main`, as Node finds an installed package.
     const html = render(`await import(require.resolve('.'))`)
-    expect(html).toContain('Page')
+    expect(html).toBe(serverHtml)
     expect(render(`require('.')`)).toBe(html)
   })
 
@@ -444,12 +448,38 @@ test.describe('server rendering', () => {
       if (message.type() === 'error') problems.push(message.text())
     })
     page.on('pageerror', (error) => problems.push(error.message))
-    // What a server sends: the portal isn't part of the markup.
-    await page.addInitScript(() => {
-      ;(window as { ssrHtml?: string }).ssrHtml = '<p>Page</p>'
-    })
+    await page.addInitScript((html) => {
+      ;(window as { ssrHtml?: string }).ssrHtml = html
+    }, serverHtml)
     await page.goto('/')
     await expect(dialog(page, 'Details')).toBeVisible()
     expect(problems).toEqual([])
+  })
+})
+
+test.describe('styles', () => {
+  for (const entry of ['index', 'legacy'])
+    for (const load of ['require', 'import'])
+      test(`a bundler that meets ${load} of ${entry} emits the stylesheet`, async () => {
+        const { outputFiles } = await build({
+          stdin: {
+            contents:
+              load === 'require'
+                ? `console.log(require('./dist/${entry}.js'))`
+                : `import * as lib from './dist/${entry}.mjs'; console.log(lib)`,
+            resolveDir: path.join(__dirname, '..'),
+          },
+          bundle: true,
+          write: false,
+          outdir: '/',
+          external: ['react', 'react-dom', 'motion', 'tailwind-merge'],
+        })
+        const css = outputFiles.find((file) => file.path.endsWith('.css'))
+        expect(css?.text).toContain('{')
+      })
+
+  test('a hidden handle takes no space', async ({ page }) => {
+    await open(page, 'nohandle')
+    await expect(handle(page)).toBeHidden()
   })
 })

@@ -65,8 +65,6 @@ export default function App() {
 
 The panel has no background or padding of its own. Give it a background with `style`, or with `className` and any CSS, Tailwind included. Put padding on an element inside it, as above: the automatic height counts the panel's children, but not its own padding or the margins between them.
 
-Bundlers load the stylesheet with the component. If yours reads `main` instead of `module`, import `@present-day/drawer/dist/index.css` yourself: the CommonJS build leaves it out so that Node can load it.
-
 ## Advanced Usage with Snap Points
 
 ```tsx

@@ -15,7 +15,7 @@ const snaps = params.has('snaps') ? [0.3, 0.6, 0.9] : undefined
 function Panel({ title, close }: { title: string; close: () => void }) {
   return (
     <Drawer.Content className="panel">
-      <Drawer.Handle />
+      <Drawer.Handle hidden={params.has('nohandle')} />
       <h2>{title}</h2>
       {params.has('notes') ? <textarea aria-label="Notes" /> : null}
       <Drawer.Scrollable>

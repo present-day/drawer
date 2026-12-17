@@ -35,7 +35,7 @@ main > button,
   flex: none;
   height: 700px;
 }
-[data-drawer-handle] {
+[data-drawer-handle]:not([hidden]) {
   display: grid;
   flex: none;
   place-items: center;
