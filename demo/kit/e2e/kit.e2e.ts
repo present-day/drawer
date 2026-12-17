@@ -3,6 +3,7 @@ import {
   centerOf,
   expectNoAxeViolations,
   expectOnScreen,
+  finger,
   settled,
   swipe,
 } from '../../../e2e/helpers'
@@ -125,9 +126,15 @@ test.describe('by touch', () => {
     await open(page)
     const { x } = await centerOf(message(page))
     const y = (page.viewportSize()?.height ?? 0) - 80
-    await swipe(page, { x, y }, { x, y: y - 150 })
+    // Held still before it lifts: a coast can outrun the swipe back down.
+    const touch = await finger(page)
+    await touch.down({ x, y })
+    await touch.move({ x, y: y - 150 })
+    await page.waitForTimeout(200)
+    await touch.up()
     await rest(page)
-    const { sheet: top } = await where(page)
+    const { sheet: top, message: scrolled } = await where(page)
+    expect(scrolled).toBeGreaterThan(100)
     await swipe(page, { x, y: y - 200 }, { x, y })
     await rest(page)
     expect(await where(page)).toMatchObject({ message: 0, sheet: top })
