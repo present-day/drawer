@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     container:
       # The same version as @playwright/test in package.json.
-      image: mcr.microsoft.com/playwright:v1.65.0-noble
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
       options: --ipc=host
     env:
       # Firefox refuses to start when HOME belongs to another user.
@@ -49,7 +49,7 @@ jobs:
   kit:
     runs-on: ubuntu-latest
     container:
-      image: mcr.microsoft.com/playwright:v1.65.0-noble
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
       options: --ipc=host
     env:
       HOME: /root
