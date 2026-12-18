@@ -14,6 +14,10 @@ updates:
         patterns: ["storybook", "@storybook/*"]
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # tsup reads tsconfig through the TypeScript 6 compiler API, which TypeScript 7 doesn't ship.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: "/"
