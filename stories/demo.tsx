@@ -82,7 +82,7 @@ export function DemoPage({
   children?: ReactNode
 }) {
   return (
-    <div className="mx-auto max-w-3xl pb-48">
+    <main className="mx-auto max-w-3xl pb-48">
       <header className="mb-4">
         <h1 className="text-2xl font-bold tracking-tight text-fg">{title}</h1>
         <p className="mt-1 text-sm text-muted">{description}</p>
@@ -96,7 +96,7 @@ export function DemoPage({
       </button>
       {children}
       <EventLog lines={log} bottomPx={logBottomPx} />
-    </div>
+    </main>
   )
 }
 

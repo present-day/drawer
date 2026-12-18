@@ -695,6 +695,7 @@ function ControlledSnapDemo() {
         open={open}
         onOpenChange={onOpenChange}
         slots={demoSlots}
+        ariaLabel="Controlled snap drawer"
         snapPoints={[...CONTROLLED_SNAPS]}
         defaultSnapPoint={0.5}
         activeSnapPoint={active}
@@ -741,13 +742,27 @@ function StackDemo() {
       onOpen={() => setDepth(1)}
       log={lines}
     >
-      <Drawer stack open={depth >= 1} onOpenChange={set(1)} snapPoints={[0.6]}>
+      <Drawer
+        stack
+        open={depth >= 1}
+        onOpenChange={set(1)}
+        snapPoints={[0.6]}
+        slots={demoSlots}
+        ariaLabel="Drawer 1"
+      >
         <BaseContent heading="Drawer 1">
           <BodyText>Open the next drawer on top of this one.</BodyText>
           {next(2, 'Open drawer 2')}
         </BaseContent>
       </Drawer>
-      <Drawer stack open={depth >= 2} onOpenChange={set(2)} snapPoints={[0.45]}>
+      <Drawer
+        stack
+        open={depth >= 2}
+        onOpenChange={set(2)}
+        snapPoints={[0.45]}
+        slots={demoSlots}
+        ariaLabel="Drawer 2"
+      >
         <BaseContent heading="Drawer 2">
           <BodyText>Its backdrop is lighter than the first one's.</BodyText>
           {next(3, 'Open drawer 3')}
@@ -759,6 +774,8 @@ function StackDemo() {
         open={depth >= 3}
         onOpenChange={set(3)}
         snapPoints={[0.3]}
+        slots={demoSlots}
+        ariaLabel="Drawer 3"
       >
         <BaseContent heading="Drawer 3 (pinned)">
           <BodyText>Not draggable closed; use the button.</BodyText>
@@ -803,6 +820,8 @@ function ContentScrollDemo({
       <Drawer
         open={open}
         onOpenChange={onOpenChange}
+        slots={demoSlots}
+        ariaLabel="Long list drawer"
         snapPoints={[0.35, 0.65, 'full']}
         defaultSnapPoint={0.35}
         contentScroll={contentScroll}
@@ -853,7 +872,10 @@ function HeightDemo() {
         modal={false}
         open={open}
         onOpenChange={onOpenChange}
+        slots={demoSlots}
+        ariaLabel="Height drawer"
         snapPoints={[0.3, 0.6, 'full']}
+        defaultSnapPoint={0.3}
         onHeightChange={setHeight}
       >
         <BaseContent heading="Drag me">
