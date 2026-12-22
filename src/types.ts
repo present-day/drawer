@@ -297,7 +297,4 @@ export interface ViewportInfo {
 
 /** Internal: drag events from motion may be React synthetic pointer events */
 export type DrawerDragEvent =
-  | ReactPointerEvent<Element>
-  | MouseEvent
-  | TouchEvent
-  | PointerEvent
+  ReactPointerEvent<Element> | MouseEvent | TouchEvent | PointerEvent
