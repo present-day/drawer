@@ -36,6 +36,46 @@ function Panel({ title, close }: { title: string; close: () => void }) {
   )
 }
 
+const BLOCK = { flex: 'none', height: 60 }
+
+/** Content whose automatic height takes more than adding up its children. */
+function Sized({ kind }: { kind: string }) {
+  if (kind === 'handle')
+    return (
+      <Drawer.Content className="sized">
+        <Drawer.Handle />
+        <div style={BLOCK}>One</div>
+      </Drawer.Content>
+    )
+  if (kind === 'moving')
+    return (
+      <Drawer.Content className="sized">
+        <div style={{ flex: 'none', height: 120, overflow: 'hidden' }}>
+          <div className="starts-large" style={BLOCK}>
+            Starts large
+          </div>
+          <div className="slides-up" style={BLOCK}>
+            Slides up
+          </div>
+        </div>
+      </Drawer.Content>
+    )
+  return (
+    <Drawer.Content
+      className="sized"
+      style={
+        kind === 'block'
+          ? { display: 'block', padding: '20px 0 24px' }
+          : { gap: 16, padding: '20px 0 24px', borderTop: '2px solid' }
+      }
+    >
+      <div style={BLOCK}>One</div>
+      <div style={{ ...BLOCK, margin: '8px 0 12px' }}>Two</div>
+      <div style={{ ...BLOCK, marginTop: 30 }}>Three</div>
+    </Drawer.Content>
+  )
+}
+
 function Demo() {
   const [open, setOpen] = React.useState(false)
   const [second, setSecond] = React.useState(false)
@@ -67,7 +107,11 @@ function Demo() {
         title="Songs"
         {...shared}
       >
-        <Panel title="Song" close={() => setOpen(false)} />
+        {params.has('sized') ? (
+          <Sized kind={params.get('sized') ?? ''} />
+        ) : (
+          <Panel title="Song" close={() => setOpen(false)} />
+        )}
       </Drawer>
       {params.has('stack') ? (
         <Drawer

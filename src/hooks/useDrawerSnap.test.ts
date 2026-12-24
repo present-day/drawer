@@ -11,6 +11,71 @@ import {
 } from './useDrawerSnap'
 
 describe('measureIntrinsicAutoHeight', () => {
+  const block = (height: number, style = '') => {
+    const el = document.createElement('div')
+    el.style.cssText = style
+    Object.defineProperty(el, 'offsetHeight', {
+      configurable: true,
+      value: height,
+    })
+    return el
+  }
+
+  it('adds margins, the row gap, padding and borders of a flex column', () => {
+    const root = block(0, 'display:flex;row-gap:16px;padding:20px 0 24px')
+    root.style.borderTop = '2px solid'
+    root.append(
+      block(60),
+      block(60, 'margin:8px 0 12px'),
+      block(60, 'margin-top:30px'),
+    )
+    document.body.append(root)
+    expect(measureIntrinsicAutoHeight(root)).toBe(308)
+    root.remove()
+  })
+
+  it('counts an auto margin as none', () => {
+    const root = block(0, 'display:flex')
+    root.append(block(60), block(60, 'margin-top:auto'))
+    document.body.append(root)
+    expect(measureIntrinsicAutoHeight(root)).toBe(120)
+    root.remove()
+  })
+
+  it('collapses margins between blocks, and keeps edge margins only behind padding', () => {
+    const root = block(0, 'display:block')
+    root.append(block(60, 'margin:8px 0 12px'), block(60, 'margin:30px 0 5px'))
+    document.body.append(root)
+    expect(measureIntrinsicAutoHeight(root)).toBe(150)
+    root.style.padding = '1px 0'
+    expect(measureIntrinsicAutoHeight(root)).toBe(165)
+    root.remove()
+  })
+
+  it('skips children that are out of flow', () => {
+    const root = block(0, 'display:flex;row-gap:10px')
+    root.append(block(60), block(60), block(0, 'position:absolute;margin:40px'))
+    document.body.append(root)
+    expect(measureIntrinsicAutoHeight(root)).toBe(130)
+    root.remove()
+  })
+
+  it('keeps the height a scroll region had while it overflowed', () => {
+    const root = document.createElement('div')
+    const region = document.createElement('div')
+    region.setAttribute('data-drawer-scroll', '')
+    region.append(block(100))
+    let client = 80
+    Object.defineProperty(region, 'clientHeight', { get: () => client })
+    Object.defineProperty(region, 'scrollHeight', {
+      get: () => Math.max(client, 150),
+    })
+    root.append(region)
+    expect(measureIntrinsicAutoHeight(root)).toBe(150)
+    client = 150
+    expect(measureIntrinsicAutoHeight(root)).toBe(150)
+  })
+
   it('sums handle offsetHeights and scroll region scrollHeight (not layout height)', () => {
     const root = document.createElement('div')
     const handle = document.createElement('div')

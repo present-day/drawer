@@ -41,9 +41,30 @@ main > button,
   place-items: center;
   height: 24px;
 }
-[data-drawer-handle-indicator] {
+.panel [data-drawer-handle-indicator] {
   width: 48px;
   height: 4px;
   border-radius: 4px;
   background: #777;
+}
+
+.sized {
+  background: #fff;
+  color: #111;
+}
+@keyframes starts-large {
+  from {
+    transform: scale(1.6);
+  }
+}
+@keyframes slides-up {
+  from {
+    transform: translateY(300%);
+  }
+}
+.starts-large {
+  animation: starts-large 600ms both;
+}
+.slides-up {
+  animation: slides-up 600ms both;
 }

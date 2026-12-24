@@ -25,7 +25,9 @@ import {
 } from '../../constants'
 import { DrawerSlotsProvider, useDrawerSlots } from '../../drawerSlotsContext'
 import {
+  type MovingListener,
   measureIntrinsicAutoHeight,
+  refreshScrollHeight,
   resolveSnapPointsToHeights,
   resolveSnapValueToPx,
 } from '../../hooks/useDrawerSnap'
@@ -497,54 +499,73 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       wasOpenRef.current = open
     }, [open])
 
-    const resolveStops = useCallback((viewportPx?: number): Stops | null => {
-      const el = scrollerRef.current
-      if (!el) return null
-      const p = latest.current
-      const points = p.snapPoints ?? DEFAULT_SNAP_POINTS
-      const viewport = viewportPx ?? el.clientHeight
-      const available = Math.max(
-        0,
-        viewport - (p.topInsetPx ?? DRAWER_TOP_INSET_PX),
-      )
-      let auto: number | null = null
-      if (points.includes('auto')) {
-        const sheet = sheetRef.current
-        const content = contentRef.current
-        if (content) auto = measureIntrinsicAutoHeight(content)
-        else if (sheet) {
-          auto = 0
-          for (const child of sheet.children) {
-            if (
-              child instanceof HTMLElement &&
-              !child.hasAttribute('data-scroll-drawer-markers')
-            ) {
-              auto += child.offsetHeight
+    // An element that starts enlarged or slides in is left out of the
+    // automatic height while it moves; measure again once it has landed.
+    const awaitingMovingRef = useRef(false)
+    const movedRef = useRef(new Set<HTMLElement>())
+    const awaitMoving = useCallback<MovingListener>((animations, container) => {
+      movedRef.current.add(container)
+      if (awaitingMovingRef.current) return
+      awaitingMovingRef.current = true
+      void Promise.allSettled(animations.map((a) => a.finished)).then(() => {
+        awaitingMovingRef.current = false
+        for (const moved of movedRef.current) refreshScrollHeight(moved)
+        movedRef.current.clear()
+        remeasureRef.current?.()
+      })
+    }, [])
+
+    const resolveStops = useCallback(
+      (viewportPx?: number): Stops | null => {
+        const el = scrollerRef.current
+        if (!el) return null
+        const p = latest.current
+        const points = p.snapPoints ?? DEFAULT_SNAP_POINTS
+        const viewport = viewportPx ?? el.clientHeight
+        const available = Math.max(
+          0,
+          viewport - (p.topInsetPx ?? DRAWER_TOP_INSET_PX),
+        )
+        let auto: number | null = null
+        if (points.includes('auto')) {
+          const sheet = sheetRef.current
+          const content = contentRef.current
+          if (content) auto = measureIntrinsicAutoHeight(content, awaitMoving)
+          else if (sheet) {
+            auto = 0
+            for (const child of sheet.children) {
+              if (
+                child instanceof HTMLElement &&
+                !child.hasAttribute('data-scroll-drawer-markers')
+              ) {
+                auto += child.offsetHeight
+              }
             }
           }
+          if (sheet && auto !== null) {
+            const cs = getComputedStyle(sheet)
+            auto +=
+              (Number.parseFloat(cs.paddingTop) || 0) +
+              (Number.parseFloat(cs.paddingBottom) || 0)
+          }
         }
-        if (sheet && auto !== null) {
-          const cs = getComputedStyle(sheet)
-          auto +=
-            (Number.parseFloat(cs.paddingTop) || 0) +
-            (Number.parseFloat(cs.paddingBottom) || 0)
+        const { heights, rawValues } = resolveSnapPointsToHeights(
+          points,
+          available,
+          auto,
+          0,
+          viewport,
+        )
+        const pinned = !(p.dismissible ?? true)
+        return {
+          heights,
+          raw: rawValues,
+          viewport,
+          offset: pinned && !unpinnedRef.current ? (heights[0] ?? 0) : 0,
         }
-      }
-      const { heights, rawValues } = resolveSnapPointsToHeights(
-        points,
-        available,
-        auto,
-        0,
-        viewport,
-      )
-      const pinned = !(p.dismissible ?? true)
-      return {
-        heights,
-        raw: rawValues,
-        viewport,
-        offset: pinned && !unpinnedRef.current ? (heights[0] ?? 0) : 0,
-      }
-    }, [])
+      },
+      [awaitMoving],
+    )
 
     /** Content only sizes an 'auto' stop, so it's watched only then. */
     const observeContent = useCallback(() => {

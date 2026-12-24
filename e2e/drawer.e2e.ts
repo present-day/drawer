@@ -46,6 +46,77 @@ async function drag(page: Page, from: Locator, dy: number, steps = 10) {
   await page.mouse.up()
 }
 
+const content = (page: Page) => page.locator('[data-drawer-content]').first()
+
+/** The content's box, once the sheet rests at its automatic height. */
+const contentBox = (page: Page) =>
+  content(page).evaluate((el) => {
+    const { top, bottom } = el.getBoundingClientRect()
+    return {
+      height: Math.round(bottom - top),
+      below: Math.round(bottom - innerHeight),
+    }
+  })
+
+test.describe('what automatic height counts', () => {
+  test('counts gaps, margins, padding and borders in a flex column', async ({
+    page,
+  }) => {
+    await open(page, 'sized=flex')
+    // 3 x 60, two 16px gaps, margins 8 + 12 + 30, padding 20 + 24, border 2.
+    expect(await contentBox(page)).toEqual({ height: 308, below: 0 })
+  })
+
+  test('counts collapsed margins and padding in block layout', async ({
+    page,
+  }) => {
+    await open(page, 'sized=block')
+    // 3 x 60, margins 8 then max(12, 30), padding 20 + 24.
+    expect(await contentBox(page)).toEqual({ height: 262, below: 0 })
+  })
+
+  test('ignores an element that starts enlarged or slides in', async ({
+    page,
+  }) => {
+    await page.goto('/?sized=moving')
+    await button(page, 'Open').click()
+    await expect(sheet(page)).toBeVisible()
+    const tallest = await page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          const sheet = document.querySelector('[data-scroll-drawer-sheet]')
+          let most = 0
+          const started = performance.now()
+          const sample = () => {
+            if (sheet)
+              most = Math.max(most, sheet.getBoundingClientRect().height)
+            if (performance.now() - started < 900) requestAnimationFrame(sample)
+            else resolve(most)
+          }
+          sample()
+        }),
+    )
+    expect(tallest).toBeLessThanOrEqual(121)
+    await settled(sheet(page))
+    expect(await contentBox(page)).toEqual({ height: 120, below: 0 })
+  })
+})
+
+test('the handle bar has a size without the package stylesheet', async ({
+  page,
+}) => {
+  await open(page, 'sized=handle')
+  const size = await page
+    .locator('[data-drawer-handle-indicator]')
+    .first()
+    .evaluate((el) => {
+      el.removeAttribute('class')
+      const { width, height } = el.getBoundingClientRect()
+      return { width, height }
+    })
+  expect(size).toEqual({ width: 100, height: 4 })
+})
+
 test.describe('gesture', () => {
   test('a drag moves between stops', async ({ page }) => {
     await open(page, 'snaps&long')
