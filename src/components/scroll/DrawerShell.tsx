@@ -141,6 +141,12 @@ export const DrawerClose = forwardRef<HTMLButtonElement, DrawerButtonProps>(
 )
 
 const DEFAULT_SNAP_POINTS: SnapPoint[] = [SNAP_POINT.AUTO]
+/** Tallest first. */
+const TOP_STOPS: SnapPoint[] = [
+  SNAP_POINT.SCREEN,
+  SNAP_POINT.FULL,
+  SNAP_POINT.MAX,
+]
 const DEFAULT_KEYBOARD_TOP_INSET = 'env(safe-area-inset-top, 0px)'
 
 const NOT_TYPED = new Set([
@@ -258,16 +264,13 @@ const DrawerShell = forwardRef<DrawerRef, DrawerProps>(function Drawer(
   // `snapTo` lands on the nearest stop, so the keyboard needs a top stop to
   // rise to. The engine still opens at the tallest of the stops given.
   const given = snapPoints ?? DEFAULT_SNAP_POINTS
-  const hasTop =
-    given.includes(SNAP_POINT.MAX) || given.includes(SNAP_POINT.FULL)
-  const addsTop = keyboardExpand && !hasTop
+  const givenTop = TOP_STOPS.find((stop) => given.includes(stop))
+  const addsTop = keyboardExpand && givenTop === undefined
   const stops = useMemo(
     () => (addsTop ? [...given, SNAP_POINT.MAX] : snapPoints),
     [addsTop, given, snapPoints],
   )
-  const topStop = given.includes(SNAP_POINT.FULL)
-    ? SNAP_POINT.FULL
-    : SNAP_POINT.MAX
+  const topStop = givenTop ?? SNAP_POINT.MAX
 
   const handleViewportChange = useCallback(
     (viewport: ViewportInfo) => {
@@ -290,29 +293,31 @@ const DrawerShell = forwardRef<DrawerRef, DrawerProps>(function Drawer(
     [keyboardExpand, keyboardTopInset, onViewportChange, topStop],
   )
 
+  // Read when it is called: a slide can outlast the callback it began under.
+  const onSettledRectChangeRef = useRef(onSettledRectChange)
+  useInsertionEffect(() => {
+    onSettledRectChangeRef.current = onSettledRectChange
+  })
   const waitingRef = useRef(false)
-  const publishRect = useCallback(
-    (atRest: () => boolean) => {
-      const el = contentRef.current
-      if (!onSettledRectChange || !el || !atRest()) return
-      const sliding = slidingAnimations(el)
-      if (sliding.length > 0) {
-        if (waitingRef.current) return
-        waitingRef.current = true
-        void Promise.allSettled(sliding.map((a) => a.finished)).then(() => {
-          waitingRef.current = false
-          publishRect(atRest)
-        })
-        return
-      }
-      const rect = el.getBoundingClientRect()
-      const top = Math.round(rect.top)
-      if (top === lastTopRef.current) return
-      lastTopRef.current = top
-      onSettledRectChange(rect)
-    },
-    [onSettledRectChange],
-  )
+  const publishRect = useCallback((atRest: () => boolean) => {
+    const el = contentRef.current
+    if (!onSettledRectChangeRef.current || !el || !atRest()) return
+    const sliding = slidingAnimations(el)
+    if (sliding.length > 0) {
+      if (waitingRef.current) return
+      waitingRef.current = true
+      void Promise.allSettled(sliding.map((a) => a.finished)).then(() => {
+        waitingRef.current = false
+        publishRect(atRest)
+      })
+      return
+    }
+    const rect = el.getBoundingClientRect()
+    const top = Math.round(rect.top)
+    if (top === lastTopRef.current) return
+    lastTopRef.current = top
+    onSettledRectChangeRef.current(rect)
+  }, [])
 
   const handleRest = useCallback(
     (atRest: () => boolean) => {

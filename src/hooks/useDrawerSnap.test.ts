@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { VELOCITY_THRESHOLD } from '../constants'
 import {
@@ -86,6 +86,44 @@ describe('measureIntrinsicAutoHeight', () => {
     region.style.paddingBottom = '0px'
     expect(measureIntrinsicAutoHeight(root)).toBe(100)
     root.remove()
+  })
+
+  it('shrinks when content spilling out of a fixed wrapper gets shorter', () => {
+    const root = block(0, 'display:flex')
+    const region = block(150)
+    region.setAttribute('data-drawer-scroll', '')
+    const wrapper = block(100)
+    region.append(wrapper)
+    root.append(region)
+    document.body.append(root)
+    let client = 150
+    let spill = 200
+    Object.defineProperty(region, 'clientHeight', { get: () => client })
+    Object.defineProperty(region, 'scrollHeight', { value: 200 })
+    Object.defineProperty(wrapper, 'scrollHeight', { get: () => spill })
+    expect(measureIntrinsicAutoHeight(root)).toBe(200)
+    client = 200
+    expect(measureIntrinsicAutoHeight(root)).toBe(200)
+    spill = 100
+    expect(measureIntrinsicAutoHeight(root)).toBe(100)
+    root.remove()
+  })
+
+  it('counts an inline margin that overrides an auto one from a stylesheet', () => {
+    const sheet = document.createElement('style')
+    sheet.textContent = '.pushed { margin-top: auto }'
+    document.head.append(sheet)
+    const root = block(0, 'display:flex')
+    const pushed = block(60, 'margin-top:24px')
+    pushed.className = 'pushed'
+    root.append(block(60), pushed)
+    document.body.append(root)
+    // Past the time the scan of the stylesheets is kept for.
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5000)
+    expect(measureIntrinsicAutoHeight(root)).toBe(144)
+    now.mockRestore()
+    root.remove()
+    sheet.remove()
   })
 
   it('skips children that are out of flow', () => {

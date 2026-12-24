@@ -1,7 +1,12 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import * as React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { DrawerProps, DrawerRef, ViewportInfo } from '../../types'
+import type {
+  DrawerProps,
+  DrawerRef,
+  SnapPoint,
+  ViewportInfo,
+} from '../../types'
 
 const engine = vi.hoisted(() => ({
   props: null as DrawerEngineProps | null,
@@ -318,11 +323,16 @@ describe('keyboardExpand', () => {
     expect(props().topInsetPx).toBe(96)
   })
 
-  it("rises to 'full' when that is the top stop", () => {
-    render(sheet({ snapPoints: [0.3, 'full'] }))
+  it.each<[DrawerProps['snapPoints'], SnapPoint]>([
+    [[0.3, 'full'], 'full'],
+    [[0.4, 'screen'], 'screen'],
+    [['screen', 1], 'screen'],
+  ])('rises to the top stop of %j', (snapPoints, top) => {
+    render(sheet({ snapPoints }))
+    expect(props().snapPoints).toEqual(snapPoints)
     screen.getByLabelText('Search').focus()
     act(() => props().onViewportChange?.(viewport(true)))
-    expect(engine.snapTo).toHaveBeenCalledWith('full')
+    expect(engine.snapTo).toHaveBeenCalledWith(top)
   })
 
   it('ignores a keyboard that is up for something else', () => {
@@ -373,10 +383,11 @@ describe('onSettledRectChange', () => {
     expect(onSettledRectChange).not.toHaveBeenCalled()
   })
 
-  it('waits for a slide to end before measuring', async () => {
+  it('waits for a slide to end, then tells the callback it has by then', async () => {
+    const replaced = vi.fn()
     const onSettledRectChange = vi.fn()
-    render(
-      <Drawer open onSettledRectChange={onSettledRectChange}>
+    const { rerender } = render(
+      <Drawer open onSettledRectChange={replaced}>
         <Drawer.Content />
       </Drawer>,
     )
@@ -396,6 +407,12 @@ describe('onSettledRectChange', () => {
     document.getAnimations = () => running as unknown as Animation[]
 
     act(() => props().onRest?.(atRest))
+    rerender(
+      <Drawer open onSettledRectChange={onSettledRectChange}>
+        <Drawer.Content />
+      </Drawer>,
+    )
+    content.getBoundingClientRect = () => ({ top: 500 }) as DOMRect
     expect(onSettledRectChange).not.toHaveBeenCalled()
     running = []
     await act(async () => {
@@ -404,6 +421,7 @@ describe('onSettledRectChange', () => {
       await Promise.resolve()
     })
     expect(onSettledRectChange).toHaveBeenCalledTimes(1)
+    expect(replaced).not.toHaveBeenCalled()
     vi.unstubAllGlobals()
     Reflect.deleteProperty(document, 'getAnimations')
   })

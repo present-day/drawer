@@ -260,8 +260,8 @@ export interface DrawerProps {
    * `useDrawerKeyboardSnapMobile`. While typing, the top stop is raised to
    * `keyboardTopInset` from the top of the screen.
    *
-   * A sheet with no `1` or `'full'` stop gets `1` added, so it can also be
-   * dragged there; it still opens at the tallest stop you gave, and
+   * A sheet with no `1`, `'full'` or `'screen'` stop gets `1` added, so it can
+   * also be dragged there; it still opens at the tallest stop you gave, and
    * `contentScrollFrom` defaults to that stop. A keyboard that was already up
    * for a field on the page behind doesn't count. Pass it only on phones: a
    * desktop window that gets shorter reads as a keyboard too.

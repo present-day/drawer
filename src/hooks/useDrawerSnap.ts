@@ -288,10 +288,15 @@ function scanAutoMargins() {
  * up, which is the sheet's size, not the content's.
  */
 function isAutoMargin(el: HTMLElement, side: 'top' | 'bottom'): boolean {
-  if (hasAutoMargin(el.style, side)) return true
   if (typeof el.computedStyleMap === 'function') {
     return el.computedStyleMap().get(`margin-${side}`)?.toString() === 'auto'
   }
+  const { marginTop, marginBottom, marginBlockStart, marginBlockEnd } = el.style
+  const inline =
+    side === 'top'
+      ? [marginTop, marginBlockStart]
+      : [marginBottom, marginBlockEnd]
+  if (inline.some(Boolean)) return inline.includes('auto')
   return scanAutoMargins()[side].some((selector) => {
     try {
       return el.matches(selector)
@@ -352,7 +357,7 @@ function spaceAround(root: HTMLElement): number {
 /** What a scroll region measured when it last overflowed. */
 const overflowed = new WeakMap<
   HTMLElement,
-  { inner: number; space: number; natural: number }
+  { inner: number; reach: number; space: number; natural: number }
 >()
 
 /**
@@ -396,13 +401,22 @@ export function measureIntrinsicAutoHeight(
       // reflects intrinsic content rather than the stretched container.
       const scrollOverflow = child.scrollHeight - child.clientHeight
       let inner = 0
+      // Content can spill out of a child without changing the child's height.
+      let reach = 0
       for (const grand of child.children) {
-        if (grand instanceof HTMLElement) inner += grand.offsetHeight
+        if (!(grand instanceof HTMLElement)) continue
+        inner += grand.offsetHeight
+        reach += grand.scrollHeight
       }
       const space = spaceAround(child)
       if (scrollOverflow > 0) {
         sum += child.scrollHeight
-        overflowed.set(child, { inner, space, natural: child.scrollHeight })
+        overflowed.set(child, {
+          inner,
+          reach,
+          space,
+          natural: child.scrollHeight,
+        })
       } else {
         // The children's heights leave out their margins and the region's
         // padding, which `scrollHeight` had while it overflowed. Sized by the
@@ -410,7 +424,10 @@ export function measureIntrinsicAutoHeight(
         // step between the two for good.
         const seen = overflowed.get(child)
         sum +=
-          inner > 0 && seen?.inner === inner && seen.space === space
+          inner > 0 &&
+          seen?.inner === inner &&
+          seen.reach === reach &&
+          seen.space === space
             ? seen.natural
             : inner
       }

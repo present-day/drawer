@@ -133,7 +133,7 @@ With `keyboardExpand`, the sheet rises to its top stop when the soft keyboard op
 <Drawer snapPoints={[0.4, 0.7]} keyboardExpand={isPhone}>
 ```
 
-- A sheet with no `1` or `'full'` stop gets `1` added. It still opens at the tallest stop you listed, and `Drawer.Scrollable` still scrolls from that stop.
+- A sheet with no `1`, `'full'` or `'screen'` stop gets `1` added. It still opens at the tallest stop you listed, and `Drawer.Scrollable` still scrolls from that stop.
 - A keyboard that was already up for a field on the page behind doesn't raise the sheet.
 - Turn it on only for phones. A desktop window that gets shorter looks the same as a keyboard to the visual viewport.
 
