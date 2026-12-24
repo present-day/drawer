@@ -1,4 +1,15 @@
 {
+  "extraKnownMarketplaces": {
+    "present-day": {
+      "source": {
+        "source": "github",
+        "repo": "present-day/claude-plugin"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "present-day@present-day": true
+  },
   "hooks": {
     "Stop": [
       {
