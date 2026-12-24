@@ -3746,6 +3746,49 @@ describe('Drawer (scroll engine)', () => {
     })
   })
 
+  describe('reopened while it closes', () => {
+    const tree = (open: boolean, onOpenChange?: (open: boolean) => void) => (
+      <Drawer
+        open={open}
+        onOpenChange={onOpenChange}
+        ariaLabel="Sheet"
+        snapPoints={[200, 420]}
+      >
+        <Drawer.Content />
+      </Drawer>
+    )
+    const end = (top: number) => {
+      scroller().scrollTop = top
+      fireEvent.scroll(scroller())
+      fireEvent(scroller(), new Event('scrollend'))
+    }
+
+    it('stays open when the close it interrupted ends late', () => {
+      const onOpenChange = vi.fn()
+      const { rerender } = render(tree(true, onOpenChange))
+      end(420)
+      inFlight()
+      rerender(tree(false, onOpenChange))
+      scroller().scrollTop = 0
+      rerender(tree(true, onOpenChange))
+      end(0)
+      expect(onOpenChange).not.toHaveBeenCalled()
+      finishScroll()
+      expect(scroller().scrollTop).toBe(420)
+    })
+
+    it('still heads back to its stop when the opening scroll ended mid-close', () => {
+      const { rerender } = render(tree(true))
+      end(420)
+      inFlight()
+      rerender(tree(false))
+      fireEvent(scroller(), new Event('scrollend'))
+      scrollTo.mockClear()
+      rerender(tree(true))
+      expect(scrollTo).toHaveBeenCalledWith({ top: 420, behavior: 'instant' })
+    })
+  })
+
   describe('without scrollend', () => {
     let scrollEnd: PropertyDescriptor | undefined
 
