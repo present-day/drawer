@@ -1,9 +1,12 @@
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeAll } from 'vitest'
 
 import { forceUnlock, initTailwindMerge } from '../utils'
 import { resetVisualViewportForTests, testVisualViewport } from './vv-mock'
+
+// `bun run test:strict` runs every test as React's StrictMode would in development.
+if (process.env.REACT_STRICT) configure({ reactStrictMode: true })
 
 beforeAll(async () => {
   await initTailwindMerge()
