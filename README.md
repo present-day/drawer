@@ -92,6 +92,67 @@ function AdvancedExample() {
 }
 ```
 
+## Trigger and Close
+
+`Drawer.Trigger` and `Drawer.Close` open and close the drawer they sit in, so a drawer can keep its own state. Both render a `button`; with `asChild` they use their single child element instead. A click handler that calls `preventDefault()` cancels the change.
+
+```tsx
+<Drawer title="Filters">
+  <Drawer.Trigger>Filters</Drawer.Trigger>
+  <Drawer.Content>
+    <Drawer.Handle />
+    {/* filters */}
+    <Drawer.Close asChild>
+      <MyButton>Done</MyButton>
+    </Drawer.Close>
+  </Drawer.Content>
+</Drawer>
+```
+
+A `Drawer.Trigger` placed directly inside `Drawer` renders where the `Drawer` is, outside the sheet. With `open` and `onOpenChange` the drawer stays controlled: both parts only call `onOpenChange`.
+
+## Focus a field when it opens
+
+Pass `focusOnOpen` a ref to the field. It is focused once per open, after the opening slide has settled. Focusing it sooner, as `autoFocus` does, brings the soft keyboard up while the sheet is still rising.
+
+```tsx
+const field = useRef<HTMLInputElement>(null)
+
+<Drawer open={open} onOpenChange={setOpen} focusOnOpen={field}>
+  <Drawer.Content>
+    <input ref={field} type="search" />
+  </Drawer.Content>
+</Drawer>
+```
+
+## Rise for the keyboard and stay up
+
+With `keyboardExpand`, the sheet rises to its top stop when the soft keyboard opens for a field inside `Drawer.Content`, and stays there when the keyboard closes. Someone who drags it down while typing is left alone. While typing, the top stop is raised to `keyboardTopInset` from the top of the screen.
+
+```tsx
+<Drawer snapPoints={[0.4, 0.7]} keyboardExpand={isPhone}>
+```
+
+- A sheet with no `1` or `'full'` stop gets `1` added. It still opens at the tallest stop you listed, and `Drawer.Scrollable` still scrolls from that stop.
+- A keyboard that was already up for a field on the page behind doesn't raise the sheet.
+- Turn it on only for phones. A desktop window that gets shorter looks the same as a keyboard to the visual viewport.
+
+`useDrawerKeyboardSnapMobile` is the other choice: it rises the same way and drops back to the earlier stop when the keyboard closes.
+
+## The handle and `dismissible`
+
+`Drawer.Handle` is shown whenever you render it; `dismissible` doesn't hide it. A sheet that can't be dismissed but has more than one stop still wants a handle, and a dismissible sheet with one stop and a close button may not. Its bar is 100 by 4 px by default, set in the `present-day-drawer` cascade layer, so any class of yours overrides it.
+
+## What automatic height measures
+
+An `'auto'` stop is as tall as the children of `Drawer.Content` laid out in a column: their heights, their vertical margins, the content's `row-gap`, and its own padding and borders. Margins between blocks collapse as they do in CSS, and an `auto` margin counts as none.
+
+An element that is running a `transform`, `translate` or `scale` animation, such as one that starts enlarged or slides in from below, doesn't make the sheet taller while it moves. The sheet is measured again when the animation ends.
+
+## Where the sheet rests
+
+`onSettledRectChange` reports the rectangle of `Drawer.Content` once the sheet has stopped sliding, each time its top edge has moved by a pixel or more. Use it to place things against the sheet, such as a map's padding. A `getBoundingClientRect()` of your own read mid-slide includes the slide, so a sheet that is reopened before its exit has ended reads as off screen.
+
 ## Accessibility
 
 The panel is exposed as a **`role="dialog"`** with **`aria-modal="true"`** when `modal` is true (the default for modal overlay + body scroll lock).
@@ -255,6 +316,10 @@ Hiding the scrollbar removes a visible scroll affordance for mouse users, so pre
 | `contentScrollFrom`   | `SnapPoint`                                       | top stop   | With `contentScroll="top"`, the lowest stop at which `Drawer.Scrollable` scrolls |
 | `onHeightChange`      | `(height: number) => void`                        | -          | Visible sheet height in px, at most once per frame while it moves; costs no layout |
 | `stack`               | `boolean`                                         | `false`    | While another `stack` drawer is open on top, this one recedes (see *Stacking*) |
+| `defaultOpen`         | `boolean`                                         | `false`    | Open at first render, for a drawer that keeps its own state (see *Trigger and Close*) |
+| `focusOnOpen`         | `RefObject<HTMLElement \| null>`                  | -          | Focused once per open, after the opening slide settles |
+| `keyboardExpand`      | `boolean`                                         | `false`    | Rise to the top stop when the soft keyboard opens for a field in the sheet, and stay there |
+| `onSettledRectChange` | `(rect: DOMRect) => void`                         | -          | Rectangle of `Drawer.Content` once the sheet has stopped sliding, when its top edge has moved |
 
 `modal={false}` renders no backdrop, scroll lock, or focus trap, and the page behind stays usable. `nested` is ignored by the v3 `Drawer`.
 
@@ -279,6 +344,8 @@ Touch pans a modal sheet natively, except that a vertical pan can't start on `[d
 - `Drawer.Content` - Main content container (`data-drawer-content`)
 - `Drawer.Handle` - Drag handle (optional); supports `indicatorClassName` and `children`
 - `Drawer.Scrollable` - Scrollable content area; see `contentScroll`
+- `Drawer.Trigger` - Opens the drawer; `asChild` uses its child element
+- `Drawer.Close` - Closes the drawer; `asChild` uses its child element
 - `Drawer.Overlay` - Deprecated; renders nothing. The backdrop is built in when `modal`; style it with `overlayClassName`
 - `LegacyDrawer` - The v2 motion engine, same props as `Drawer` without the scroll-engine-only props. Use its own parts: `LegacyDrawer.Content` and `LegacyDrawer.Scrollable`, or the named `LegacyDrawerContent` and `LegacyDrawerScrollable`
 

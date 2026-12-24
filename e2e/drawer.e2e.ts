@@ -102,6 +102,53 @@ test.describe('what automatic height counts', () => {
   })
 })
 
+test.describe('parts', () => {
+  test('a handle is shown on a drawer that cannot be dismissed', async ({
+    page,
+  }) => {
+    await open(page, 'pinned')
+    const handle = page.locator('[data-drawer-handle]')
+    await expect(handle).toBeVisible()
+    expect((await handle.boundingBox())?.height).toBeGreaterThan(0)
+  })
+
+  test('Trigger opens, focusOnOpen focuses once it has risen, Close closes', async ({
+    page,
+  }) => {
+    await page.goto('/?parts')
+    const trigger = button(page, 'Open with trigger')
+    await expect(trigger).toBeVisible()
+    await trigger.click()
+    await expect(sheet(page)).toBeVisible()
+    expect(
+      await sheet(page).evaluate((el) =>
+        el.contains(document.querySelector('button')),
+      ),
+    ).toBe(false)
+    await expect(page.getByRole('textbox', { name: 'Search' })).toBeFocused()
+    await settled(sheet(page))
+    await button(page, 'Done').click()
+    await expect(dialog(page, 'Search')).toBeHidden()
+  })
+
+  test('the settled rectangle is where the content rests, never mid-slide', async ({
+    page,
+  }) => {
+    await page.goto('/?parts')
+    await button(page, 'Open with trigger').click()
+    await expect(sheet(page)).toBeVisible()
+    await settled(sheet(page))
+    const resting = await content(page).evaluate((el) =>
+      Math.round(el.getBoundingClientRect().top),
+    )
+    await expect
+      .poll(async () =>
+        ((await page.getByTestId('tops').textContent()) ?? '').split(' ').pop(),
+      )
+      .toBe(String(resting))
+  })
+})
+
 test('the handle bar has a size without the package stylesheet', async ({
   page,
 }) => {

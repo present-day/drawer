@@ -17,7 +17,8 @@ import type {
   ViewportInfo,
 } from '../../types'
 import { getLockCount } from '../../utils'
-import { Drawer, REGROW_WAIT_MS } from './Drawer'
+import { REGROW_WAIT_MS } from './Drawer'
+import { Drawer } from './DrawerShell'
 import { nearestIndex, writeBackdropOpacity } from './geometry'
 
 const VIEWPORT = 900

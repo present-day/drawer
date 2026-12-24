@@ -247,6 +247,33 @@ export interface DrawerProps {
    * never fires, because the sheet scrolls rather than resizes.
    */
   onHeightChange?: (height: number) => void
+  /**
+   * Scroll engine only. Focused once per open, when the opening slide has
+   * settled at its stop. Focusing sooner brings the soft keyboard up mid-slide,
+   * and the content is then laid out for a half-risen sheet.
+   */
+  focusOnOpen?: React.RefObject<HTMLElement | null>
+  /**
+   * Scroll engine only. When the soft keyboard opens for a field inside
+   * `Drawer.Content`, the sheet rises to its top stop and stays there: it does
+   * not drop back when the keyboard closes, unlike
+   * `useDrawerKeyboardSnapMobile`. While typing, the top stop is raised to
+   * `keyboardTopInset` from the top of the screen.
+   *
+   * A sheet with no `1` or `'full'` stop gets `1` added, so it can also be
+   * dragged there; it still opens at the tallest stop you gave, and
+   * `contentScrollFrom` defaults to that stop. A keyboard that was already up
+   * for a field on the page behind doesn't count. Pass it only on phones: a
+   * desktop window that gets shorter reads as a keyboard too.
+   */
+  keyboardExpand?: boolean
+  /**
+   * Scroll engine only. The rectangle of `Drawer.Content` once the sheet has
+   * stopped sliding, each time its top edge has moved by a pixel or more.
+   * `getBoundingClientRect()` read mid-slide includes the slide's transform,
+   * so a sheet reopened before its exit ends reads as off screen.
+   */
+  onSettledRectChange?: (rect: DOMRect) => void
 }
 
 export interface DrawerRef {

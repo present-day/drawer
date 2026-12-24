@@ -76,6 +76,32 @@ function Sized({ kind }: { kind: string }) {
   )
 }
 
+/** A drawer that keeps its own state and is driven by its parts. */
+function Parts() {
+  const field = React.useRef<HTMLInputElement>(null)
+  const [tops, setTops] = React.useState<number[]>([])
+  return (
+    <div className="page">
+      <h1>Drawer</h1>
+      <output data-testid="tops">{tops.join(' ')}</output>
+      <Drawer
+        title="Search"
+        focusOnOpen={field}
+        onSettledRectChange={(rect) =>
+          setTops((all) => [...all, Math.round(rect.top)])
+        }
+      >
+        <Drawer.Trigger>Open with trigger</Drawer.Trigger>
+        <Drawer.Content className="panel">
+          <Drawer.Handle />
+          <input ref={field} aria-label="Search" />
+          <Drawer.Close>Done</Drawer.Close>
+        </Drawer.Content>
+      </Drawer>
+    </div>
+  )
+}
+
 function Demo() {
   const [open, setOpen] = React.useState(false)
   const [second, setSecond] = React.useState(false)
@@ -137,5 +163,5 @@ if (ssr) {
     onRecoverableError: (error) => console.error(error),
   })
 } else {
-  createRoot(root).render(<Demo />)
+  createRoot(root).render(params.has('parts') ? <Parts /> : <Demo />)
 }

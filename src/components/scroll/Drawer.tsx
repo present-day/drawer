@@ -47,8 +47,6 @@ import {
   unlockBody,
 } from '../../utils'
 import { VISUALLY_HIDDEN } from '../../visuallyHidden'
-import { DrawerHandle } from '../drawer/DrawerHandle'
-import { DrawerOverlay } from '../drawer/DrawerOverlay'
 import {
   type BackdropRange,
   nearestIndex,
@@ -182,6 +180,10 @@ function endSession(
 
 type Ctx = { registerContent: (el: HTMLElement | null) => void }
 const ScrollEngineContext = createContext<Ctx | null>(null)
+
+/** Where the outer `Drawer` learns which element is the content. */
+export const DrawerContentRefContext =
+  createContext<React.MutableRefObject<HTMLElement | null> | null>(null)
 
 function prefersReducedMotion(): boolean {
   return (
@@ -323,8 +325,9 @@ function backdropRange(stops: Stops, fadeFromIndex?: number): BackdropRange {
   }
 }
 
-const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
-  function DrawerRoot(props, ref) {
+/** The scroll engine: everything `Drawer` does once its props are settled. */
+export const DrawerEngine = forwardRef<DrawerRef, DrawerProps>(
+  function DrawerEngine(props, ref) {
     const {
       open: controlledOpen,
       defaultOpen,
@@ -2369,7 +2372,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
   },
 )
 
-DrawerRoot.displayName = 'Drawer'
+DrawerEngine.displayName = 'DrawerEngine'
 
 export type DrawerContentProps = React.HTMLAttributes<HTMLDivElement>
 
@@ -2377,14 +2380,16 @@ export type DrawerContentProps = React.HTMLAttributes<HTMLDivElement>
 export const DrawerContent = forwardRef<HTMLDivElement, DrawerContentProps>(
   function DrawerContent({ className, ...rest }, forwardedRef) {
     const ctx = useContext(ScrollEngineContext)
+    const outerRef = useContext(DrawerContentRefContext)
     const slots = useDrawerSlots()
     const setRefs = useCallback(
       (el: HTMLDivElement | null) => {
         ctx?.registerContent(el)
+        if (outerRef) outerRef.current = el
         if (typeof forwardedRef === 'function') forwardedRef(el)
         else if (forwardedRef) forwardedRef.current = el
       },
-      [ctx, forwardedRef],
+      [ctx, outerRef, forwardedRef],
     )
     return (
       <div
@@ -2477,21 +2482,4 @@ export const DrawerScrollable = forwardRef<
       {...rest}
     />
   )
-})
-
-/**
- * A bottom sheet whose track is a native scroll-snap container, so a swipe
- * runs on the compositor instead of a JavaScript animation loop.
- *
- * Touch drags the sheet from anywhere except `[data-drawer-no-drag]`, and on
- * a modeless sheet not from fields either.
- * A mouse drags it from anywhere except buttons and links, unless they sit
- * inside `[data-drawer-drag]`, and never from fields or `[data-drawer-no-drag]`.
- */
-export const Drawer = Object.assign(DrawerRoot, {
-  Content: DrawerContent,
-  Scrollable: DrawerScrollable,
-  Handle: DrawerHandle,
-  /** @deprecated Renders nothing; the backdrop is built in. */
-  Overlay: DrawerOverlay,
 })
