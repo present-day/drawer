@@ -1883,6 +1883,9 @@ export const DrawerEngine = forwardRef<DrawerRef, DrawerEngineProps>(
       openerLayerRef.current = active ? layerContaining(active) : null
     }, [open])
 
+    // StrictMode runs the effect below twice on mount; its cleanup hands focus
+    // back, which would take it from an autoFocus field for good.
+    const heldFocusRef = useRef<HTMLElement | null>(null)
     const layerRef = useRef<Layer | null>(null)
     useEffect(() => {
       const sheet = sheetRef.current
@@ -1907,7 +1910,9 @@ export const DrawerEngine = forwardRef<DrawerRef, DrawerEngineProps>(
       }
       const { leave } = openLayer(layer)
       layerRef.current = layer
-      if (layer.modal && !sheet.contains(document.activeElement)) {
+      if (heldFocusRef.current) {
+        heldFocusRef.current.focus({ preventScroll: true })
+      } else if (layer.modal && !sheet.contains(document.activeElement)) {
         // Focusing a snap area makes Chrome snap to it, skipping the open snap.
         sheet.focus({ preventScroll: true })
       }
@@ -1918,6 +1923,12 @@ export const DrawerEngine = forwardRef<DrawerRef, DrawerEngineProps>(
         // Focus the user has since moved elsewhere stays where it is.
         if (active && active !== document.body && !sheet.contains(active)) {
           return
+        }
+        if (active instanceof HTMLElement && active !== sheet) {
+          heldFocusRef.current = active === document.body ? null : active
+          queueMicrotask(() => {
+            heldFocusRef.current = null
+          })
         }
         const opener = returnTarget()
         if (
