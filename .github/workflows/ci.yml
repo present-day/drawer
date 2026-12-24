@@ -28,6 +28,7 @@ jobs:
       - run: bun run test:coverage
       - run: bun run build
       - run: bun run test:size
+      - run: bun run test:package
 
   browsers:
     runs-on: ubuntu-latest
