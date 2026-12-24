@@ -11,7 +11,6 @@ import {
   useId,
   useImperativeHandle,
   useInsertionEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -47,6 +46,7 @@ import {
 import { VISUALLY_HIDDEN } from '../../visuallyHidden'
 import { DrawerHandle } from '../drawer/DrawerHandle'
 import { DrawerOverlay } from '../drawer/DrawerOverlay'
+import { useIsoLayoutEffect } from '../useIsoLayoutEffect'
 import {
   type BackdropRange,
   nearestIndex,
@@ -1228,7 +1228,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
     )
 
     // Resolve on mount; a synchronous re-render lands the stops before paint.
-    useLayoutEffect(() => {
+    useIsoLayoutEffect(() => {
       if (!mounted) {
         openedRef.current = false
         keyboardRef.current = null
@@ -1254,7 +1254,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
     }
 
     const pointsKey = (snapPoints ?? DEFAULT_SNAP_POINTS).join('|')
-    useLayoutEffect(() => {
+    useIsoLayoutEffect(() => {
       if (!mounted || !openedRef.current) return
       // The keyboard shortens the scroller; stops stay against the screen.
       const next = resolveStops(
@@ -1264,7 +1264,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
     }, [mounted, pointsKey, dismissible, topInsetPx, resolveStops])
 
     const shownStopsRef = useRef<Stops | null>(null)
-    useLayoutEffect(() => {
+    useIsoLayoutEffect(() => {
       const el = scrollerRef.current
       if (!stops || !el) return
       const prev = shownStopsRef.current
@@ -1413,7 +1413,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       if (!open) mouseDragRef.current?.()
     }, [open])
 
-    useLayoutEffect(() => {
+    useIsoLayoutEffect(() => {
       if (!mounted) return
       return () => {
         mouseDragRef.current?.()

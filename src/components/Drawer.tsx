@@ -17,7 +17,6 @@ import {
   useEffect,
   useId,
   useImperativeHandle,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -51,6 +50,7 @@ import { DrawerContent } from './drawer/DrawerContent'
 import { DrawerHandle } from './drawer/DrawerHandle'
 import { DrawerOverlay } from './drawer/DrawerOverlay'
 import { DrawerScrollable } from './drawer/DrawerScrollable'
+import { useIsoLayoutEffect } from './useIsoLayoutEffect'
 
 const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
   function DrawerRoot(props, ref) {
@@ -151,7 +151,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
           : 'env(safe-area-inset-bottom, 0px)'
     const panelRef = useRef<HTMLDivElement | null>(null)
     const [measuredSafeAreaBottom, setMeasuredSafeAreaBottom] = useState(0)
-    useLayoutEffect(() => {
+    useIsoLayoutEffect(() => {
       if (safeAreaBottom !== true || !open) return
       const el = panelRef.current
       if (!el) return
@@ -652,7 +652,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
     }, [modal, open])
 
     const useFocusTrap = open && modal && focusTrap
-    useLayoutEffect(() => {
+    useIsoLayoutEffect(() => {
       if (!useFocusTrap) return
       const el = panelRef.current
       if (!el) return
