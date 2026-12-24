@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { defineConfig } from 'tsup'
 
 // `index` and `legacy` are public. The others draw chunk boundaries: each
@@ -25,16 +25,32 @@ export default defineConfig({
     options.jsx = 'automatic'
   },
   // esbuild emits index.css next to the JS but does not import it; link it so
-  // app bundlers load the styles. index.css holds both engines' styles,
-  // legacy.css the v2 engine's. Node can't load CSS, so the CJS build, which it
-  // reads through `main`, lets that fail; a bundler still finds the `require`.
+  // app bundlers load the styles. index.css holds both engines' styles.
+  //
+  // In the ESM build the import goes in each chunk that renders, not in the
+  // entries. An entry that imports CSS has to be listed in `sideEffects`, or
+  // Vite 8 drops the import; once it is listed, Turbopack keeps everything the
+  // entry reaches for any import from it (#196). A chunk that renders is only
+  // in an app's bundle when the app uses it, and it brings the styles along.
+  //
+  // Node can't load CSS, so the CJS build, which it reads through `main`, lets
+  // that fail; a bundler still finds the `require`.
   async onSuccess() {
-    for (const name of ['index', 'legacy']) {
-      const line = `import "./${name}.css";\n`
-      const file = `dist/${name}.mjs`
+    const line = 'import "./index.css";\n'
+    let linked = 0
+    for (const name of await readdir('dist')) {
+      if (!name.endsWith('.mjs')) continue
+      const file = `dist/${name}`
       const code = await readFile(file, 'utf8')
+      if (!code.includes('react/jsx-runtime')) continue
+      if (!name.startsWith('chunk-'))
+        throw new Error(`${name} renders: its styles need a chunk to load from`)
       if (!code.startsWith(line)) await writeFile(file, line + code)
+      linked++
+    }
+    if (linked === 0) throw new Error('No chunk loads the stylesheet')
 
+    for (const name of ['index', 'legacy']) {
       const cjsLine = `try{require("./${name}.css")}catch(e){}`
       const cjsFile = `dist/${name}.js`
       const cjs = await readFile(cjsFile, 'utf8')

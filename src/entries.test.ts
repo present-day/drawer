@@ -43,13 +43,15 @@ describe('package resolution', () => {
     })
   })
 
-  // Each entry starts with `import "./<entry>.css"`. If the entry itself is
-  // listed as side-effect free, Vite 8 (Rolldown) drops that import and the
-  // app ships without the drawer's CSS. Dropping `sideEffects` altogether
-  // would fix the CSS but pull the v2 engine and motion into every root bundle.
-  it('keeps the entries that import CSS marked as having side effects', () => {
-    expect(pkg.sideEffects).toEqual(
-      expect.arrayContaining(['*.css', './dist/index.*', './dist/legacy.*']),
-    )
+  // The CJS entries `require` the stylesheet, so they are listed. The ESM
+  // entries must not be: Turbopack keeps everything a listed entry reaches,
+  // which put about 35 KB of unused drawer code in an app's first load (#196).
+  // Their styles load from the chunks that render instead (tsup.config.ts).
+  it('lists the CJS entries as having side effects, and not the ESM ones', () => {
+    expect(pkg.sideEffects).toEqual([
+      '*.css',
+      './dist/index.js',
+      './dist/legacy.js',
+    ])
   })
 })
