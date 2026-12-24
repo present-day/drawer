@@ -1,21 +1,42 @@
 name: Publish to npm
 
-# Publishing the same version twice always fails. Run only when you tag a release
-# (e.g. after merging a version bump: git tag v1.2.7 && git push origin v1.2.7),
-# or use "Run workflow" from the Actions tab (workflow_dispatch).
+# Pushes to main keep a release pull request open (release-please). Merging it
+# tags the release and publishes it from the same run. A tag pushed by hand and
+# "Run workflow" from the Actions tab publish too. Publishing the same version
+# twice always fails.
 on:
   push:
+    branches: [main]
     tags:
       - "v*"
   workflow_dispatch:
 
 permissions:
   contents: read
-  id-token: write # required for npm trusted publishing (OIDC)
 
 jobs:
-  publish:
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+    steps:
+      - uses: googleapis/release-please-action@v4
+        id: release
+
+  publish:
+    needs: release
+    # A tag made by GitHub Actions starts no workflow, and npm trusts this file
+    # by name, so a release-please release is published here, in the same run.
+    if: ${{ !cancelled() && (github.ref != 'refs/heads/main' || github.event_name != 'push' || needs.release.outputs.created == 'true') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # required for npm trusted publishing (OIDC)
     # If your Trusted Publisher on npmjs.com has an "Environment" set, un-comment and set the
     # same name. If you leave the comment below out, the npm side must have Environment empty.
     # environment: npm-registry-publish
