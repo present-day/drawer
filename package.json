@@ -8,8 +8,8 @@
   "types": "dist/index.d.ts",
   "sideEffects": [
     "*.css",
-    "./dist/index.*",
-    "./dist/legacy.*"
+    "./dist/index.js",
+    "./dist/legacy.js"
   ],
   "files": [
     "dist",
