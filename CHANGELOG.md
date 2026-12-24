@@ -1,0 +1,10 @@
+# Changelog
+
+## [3.3.1](https://github.com/present-day/drawer/compare/v3.3.0...v3.3.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* keep source maps aligned with the added stylesheet import ([8d0095f](https://github.com/present-day/drawer/commit/8d0095f7c37c0c041daca377f342c8f6334cd8c5))
+* keep unused drawer code out of Next.js bundles ([bd9a70c](https://github.com/present-day/drawer/commit/bd9a70c083e14976427934471ae00877c6bbfa35))
+* keep unused drawer code out of Next.js bundles ([919620a](https://github.com/present-day/drawer/commit/919620ae77187f93bdfce8a95b3318560638d3d6))
