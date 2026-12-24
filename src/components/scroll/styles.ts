@@ -13,6 +13,9 @@ const DEFAULT_LAYOUT_CSS = `@layer present-day-drawer {
     position: relative; box-sizing: border-box; display: flex; align-items: center; justify-content: center;
     flex-shrink: 0; width: 100%; padding: 12px 0 8px; cursor: grab; touch-action: manipulation;
   }
+  [data-scroll-drawer-sheet] [data-drawer-handle-indicator]:not([hidden]) {
+    display: block; width: 100px; height: 0.25rem; border-radius: 9999px; background-color: rgb(156 163 175 / 0.25);
+  }
 }`
 
 // Anything a consumer may restyle sits in `:where()`, so a single class wins

@@ -11,7 +11,6 @@ import {
   useId,
   useImperativeHandle,
   useInsertionEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -25,6 +24,7 @@ import {
 } from '../../constants'
 import { DrawerSlotsProvider, useDrawerSlots } from '../../drawerSlotsContext'
 import {
+  measureAfterMoving,
   measureIntrinsicAutoHeight,
   resolveSnapPointsToHeights,
   resolveSnapValueToPx,
@@ -45,8 +45,7 @@ import {
   unlockBody,
 } from '../../utils'
 import { VISUALLY_HIDDEN } from '../../visuallyHidden'
-import { DrawerHandle } from '../drawer/DrawerHandle'
-import { DrawerOverlay } from '../drawer/DrawerOverlay'
+import { useIsoLayoutEffect } from '../useIsoLayoutEffect'
 import {
   type BackdropRange,
   nearestIndex,
@@ -180,6 +179,10 @@ function endSession(
 
 type Ctx = { registerContent: (el: HTMLElement | null) => void }
 const ScrollEngineContext = createContext<Ctx | null>(null)
+
+/** Where the outer `Drawer` learns which element is the content. */
+export const DrawerContentRefContext =
+  createContext<React.MutableRefObject<HTMLElement | null> | null>(null)
 
 function prefersReducedMotion(): boolean {
   return (
@@ -321,8 +324,22 @@ function backdropRange(stops: Stops, fadeFromIndex?: number): BackdropRange {
   }
 }
 
-const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
-  function DrawerRoot(props, ref) {
+export type DrawerEngineProps = DrawerProps & {
+  /**
+   * The stops the app gave, when the outer `Drawer` has added one of its own.
+   * The defaults for opening and `contentScrollFrom` are the tallest of these.
+   */
+  givenStops?: readonly SnapPoint[]
+  /**
+   * The sheet is at a stop with no scroll, snap or drag moving it. Also called
+   * when the stack moves a resting sheet, whose animation may still be running.
+   */
+  onRest?: (atRest: () => boolean) => void
+}
+
+/** The scroll engine: everything `Drawer` does once its props are settled. */
+export const DrawerEngine = forwardRef<DrawerRef, DrawerEngineProps>(
+  function DrawerEngine(props, ref) {
     const {
       open: controlledOpen,
       defaultOpen,
@@ -386,6 +403,9 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
     const aimRef = useRef<number | null>(null)
     /** A resting sheet's move to new stops, started but not yet settled. */
     const movingRef = useRef(false)
+    /** The scroller has moved since `settle` last ran. */
+    const scrollingRef = useRef(false)
+    const notifyRestRef = useRef<(() => void) | null>(null)
     /** `settle`, for `scrollToIndex`, which `settle` itself depends on. */
     const settleRef = useRef<(() => void) | null>(null)
     /** Writes the backdrop's opacity where scroll timelines can't. */
@@ -452,6 +472,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
             !(latest.current.dismissible ?? true),
           ),
           onDepth: (depth) => setStacked(depth > 0),
+          onMoved: () => notifyRestRef.current?.(),
         })
       }
       joinStackRef.current = join
@@ -497,54 +518,64 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       wasOpenRef.current = open
     }, [open])
 
-    const resolveStops = useCallback((viewportPx?: number): Stops | null => {
-      const el = scrollerRef.current
-      if (!el) return null
-      const p = latest.current
-      const points = p.snapPoints ?? DEFAULT_SNAP_POINTS
-      const viewport = viewportPx ?? el.clientHeight
-      const available = Math.max(
-        0,
-        viewport - (p.topInsetPx ?? DRAWER_TOP_INSET_PX),
-      )
-      let auto: number | null = null
-      if (points.includes('auto')) {
-        const sheet = sheetRef.current
-        const content = contentRef.current
-        if (content) auto = measureIntrinsicAutoHeight(content)
-        else if (sheet) {
-          auto = 0
-          for (const child of sheet.children) {
-            if (
-              child instanceof HTMLElement &&
-              !child.hasAttribute('data-scroll-drawer-markers')
-            ) {
-              auto += child.offsetHeight
+    // An element that starts enlarged or slides in is left out of the
+    // automatic height while it moves; measure again once it has landed.
+    const awaitMoving = useMemo(
+      () => measureAfterMoving(() => remeasureRef.current?.()),
+      [],
+    )
+
+    const resolveStops = useCallback(
+      (viewportPx?: number): Stops | null => {
+        const el = scrollerRef.current
+        if (!el) return null
+        const p = latest.current
+        const points = p.snapPoints ?? DEFAULT_SNAP_POINTS
+        const viewport = viewportPx ?? el.clientHeight
+        const available = Math.max(
+          0,
+          viewport - (p.topInsetPx ?? DRAWER_TOP_INSET_PX),
+        )
+        let auto: number | null = null
+        if (points.includes('auto')) {
+          const sheet = sheetRef.current
+          const content = contentRef.current
+          if (content) auto = measureIntrinsicAutoHeight(content, awaitMoving)
+          else if (sheet) {
+            auto = 0
+            for (const child of sheet.children) {
+              if (
+                child instanceof HTMLElement &&
+                !child.hasAttribute('data-scroll-drawer-markers')
+              ) {
+                auto += child.offsetHeight
+              }
             }
           }
+          if (sheet && auto !== null) {
+            const cs = getComputedStyle(sheet)
+            auto +=
+              (Number.parseFloat(cs.paddingTop) || 0) +
+              (Number.parseFloat(cs.paddingBottom) || 0)
+          }
         }
-        if (sheet && auto !== null) {
-          const cs = getComputedStyle(sheet)
-          auto +=
-            (Number.parseFloat(cs.paddingTop) || 0) +
-            (Number.parseFloat(cs.paddingBottom) || 0)
+        const { heights, rawValues } = resolveSnapPointsToHeights(
+          points,
+          available,
+          auto,
+          0,
+          viewport,
+        )
+        const pinned = !(p.dismissible ?? true)
+        return {
+          heights,
+          raw: rawValues,
+          viewport,
+          offset: pinned && !unpinnedRef.current ? (heights[0] ?? 0) : 0,
         }
-      }
-      const { heights, rawValues } = resolveSnapPointsToHeights(
-        points,
-        available,
-        auto,
-        0,
-        viewport,
-      )
-      const pinned = !(p.dismissible ?? true)
-      return {
-        heights,
-        raw: rawValues,
-        viewport,
-        offset: pinned && !unpinnedRef.current ? (heights[0] ?? 0) : 0,
-      }
-    }, [])
+      },
+      [awaitMoving],
+    )
 
     /** Content only sizes an 'auto' stop, so it's watched only then. */
     const observeContent = useCallback(() => {
@@ -595,6 +626,27 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
         draggingRef.current || (!!session && session.started && !session.ended)
       )
     }, [])
+
+    const atRest = useCallback(
+      (): boolean =>
+        openRef.current &&
+        !closingRef.current &&
+        lastIndexRef.current !== null &&
+        !scrollingRef.current &&
+        !movingRef.current &&
+        aimRef.current === null &&
+        enteringRef.current === null &&
+        !dragActive(),
+      [dragActive],
+    )
+
+    const notifyRest = useCallback(() => {
+      if (atRest()) latest.current.onRest?.(atRest)
+    }, [atRest])
+
+    useInsertionEffect(() => {
+      notifyRestRef.current = notifyRest
+    })
 
     // As iOS's keyboardDismissMode: a drag that takes the field out of view
     // closes the keyboard, rather than leaving it to notice much later.
@@ -798,14 +850,22 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       [physicalTop, visibleHeight],
     )
 
+    const tallestIndex = useCallback((s: Stops): number => {
+      const given = latest.current.givenStops
+      for (let i = s.raw.length - 1; given && i >= 0; i--) {
+        if (given.includes(s.raw[i] as SnapPoint)) return i
+      }
+      return s.heights.length - 1
+    }, [])
+
     const targetIndex = useCallback((): number => {
       const s = stopsRef.current
       if (!s) return 0
       const p = latest.current
       const wanted = p.activeSnapPoint ?? p.defaultSnapPoint
       const i = wanted === undefined ? -1 : indexOfPoint(wanted)
-      return i === -1 ? s.heights.length - 1 : i
-    }, [indexOfPoint])
+      return i === -1 ? tallestIndex(s) : i
+    }, [indexOfPoint, tallestIndex])
 
     /**
      * Gives a pinned sheet that has scrolled in its offset, in place: the
@@ -857,6 +917,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       const el = scrollerRef.current
       const s = stopsRef.current
       if (!el || !s || draggingRef.current) return
+      scrollingRef.current = false
       const pinTop = pinTopRef.current
       pinTopRef.current = null
       if (
@@ -998,7 +1059,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
         }
       }
       const from = p.contentScrollFrom
-      const unlockAt = from === undefined ? pos.length - 1 : indexOfPoint(from)
+      const unlockAt = from === undefined ? tallestIndex(s) : indexOfPoint(from)
       el.toggleAttribute(
         'data-scroll-drawer-full',
         unlockAt !== -1 && index >= unlockAt,
@@ -1036,10 +1097,12 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       }
       p.onAnimationComplete?.(raw)
       p.onHeightChange?.(visibleHeight())
+      notifyRest()
     }, [
       dragInfo,
       indexOfPoint,
       layoutHidden,
+      notifyRest,
       physicalTop,
       pin,
       pxOfPoint,
@@ -1047,6 +1110,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       restingTop,
       scrollToIndex,
       setOpen,
+      tallestIndex,
       visibleHeight,
     ])
 
@@ -1251,7 +1315,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
     )
 
     // Resolve on mount; a synchronous re-render lands the stops before paint.
-    useLayoutEffect(() => {
+    useIsoLayoutEffect(() => {
       if (!mounted) {
         openedRef.current = false
         keyboardRef.current = null
@@ -1277,7 +1341,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
     }
 
     const pointsKey = (snapPoints ?? DEFAULT_SNAP_POINTS).join('|')
-    useLayoutEffect(() => {
+    useIsoLayoutEffect(() => {
       if (!mounted || !openedRef.current) return
       // The keyboard shortens the scroller; stops stay against the screen.
       const next = resolveStops(
@@ -1287,7 +1351,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
     }, [mounted, pointsKey, dismissible, topInsetPx, resolveStops])
 
     const shownStopsRef = useRef<Stops | null>(null)
-    useLayoutEffect(() => {
+    useIsoLayoutEffect(() => {
       const el = scrollerRef.current
       if (!stops || !el) return
       const prev = shownStopsRef.current
@@ -1371,6 +1435,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       // A touch still down when it last closed never saw its touchend.
       sessionRef.current = null
       aimRef.current = null
+      scrollingRef.current = false
       entryIndexRef.current = targetIndex()
       // Only a pinned sheet that can't scroll in (reduced motion) has its offset.
       const pinned = stops.offset > 0
@@ -1436,7 +1501,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
       if (!open) mouseDragRef.current?.()
     }, [open])
 
-    useLayoutEffect(() => {
+    useIsoLayoutEffect(() => {
       if (!mounted) return
       return () => {
         mouseDragRef.current?.()
@@ -1539,6 +1604,11 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
         holdKeyScroll()
       }
       const onScroll = () => {
+        // WebKit sends no scrollend for the write `pin` makes inside one.
+        const pinTop = pinTopRef.current
+        if (pinTop === null || Math.abs(el.scrollTop - pinTop) > EDGE_PX) {
+          scrollingRef.current = true
+        }
         if (el.hasAttribute('data-scroll-drawer-key-scroll')) holdKeyScroll()
         dropDetached()
         if (el.scrollTop > EDGE_PX) armedRef.current = true
@@ -1717,7 +1787,10 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
         })
         return () => {
           cancel()
-          if (!left && !stackRef.current) joinStackRef.current?.()
+          if (left) return
+          if (!stackRef.current) joinStackRef.current?.()
+          // Reopened: it is back at its stop with no scroll to settle it.
+          notifyRestRef.current?.()
         }
       }
       if (el.scrollTop <= EDGE_PX) {
@@ -2371,7 +2444,7 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
   },
 )
 
-DrawerRoot.displayName = 'Drawer'
+DrawerEngine.displayName = 'DrawerEngine'
 
 export type DrawerContentProps = React.HTMLAttributes<HTMLDivElement>
 
@@ -2379,14 +2452,16 @@ export type DrawerContentProps = React.HTMLAttributes<HTMLDivElement>
 export const DrawerContent = forwardRef<HTMLDivElement, DrawerContentProps>(
   function DrawerContent({ className, ...rest }, forwardedRef) {
     const ctx = useContext(ScrollEngineContext)
+    const outerRef = useContext(DrawerContentRefContext)
     const slots = useDrawerSlots()
     const setRefs = useCallback(
       (el: HTMLDivElement | null) => {
         ctx?.registerContent(el)
+        if (outerRef) outerRef.current = el
         if (typeof forwardedRef === 'function') forwardedRef(el)
         else if (forwardedRef) forwardedRef.current = el
       },
-      [ctx, forwardedRef],
+      [ctx, outerRef, forwardedRef],
     )
     return (
       <div
@@ -2479,21 +2554,4 @@ export const DrawerScrollable = forwardRef<
       {...rest}
     />
   )
-})
-
-/**
- * A bottom sheet whose track is a native scroll-snap container, so a swipe
- * runs on the compositor instead of a JavaScript animation loop.
- *
- * Touch drags the sheet from anywhere except `[data-drawer-no-drag]`, and on
- * a modeless sheet not from fields either.
- * A mouse drags it from anywhere except buttons and links, unless they sit
- * inside `[data-drawer-drag]`, and never from fields or `[data-drawer-no-drag]`.
- */
-export const Drawer = Object.assign(DrawerRoot, {
-  Content: DrawerContent,
-  Scrollable: DrawerScrollable,
-  Handle: DrawerHandle,
-  /** @deprecated Renders nothing; the backdrop is built in. */
-  Overlay: DrawerOverlay,
 })

@@ -36,10 +36,97 @@ function Panel({ title, close }: { title: string; close: () => void }) {
   )
 }
 
+/** Automatic height below a taller stop, so an `auto` margin has space to fill. */
+const pushed = params.get('sized')?.startsWith('push')
+
+const BLOCK = { flex: 'none', height: 60 }
+
+/** Content whose automatic height takes more than adding up its children. */
+function Sized({ kind }: { kind: string }) {
+  if (kind === 'handle')
+    return (
+      <Drawer.Content className="sized">
+        <Drawer.Handle />
+        <div style={BLOCK}>One</div>
+      </Drawer.Content>
+    )
+  if (kind === 'moving')
+    return (
+      <Drawer.Content className="sized">
+        <div style={{ flex: 'none', height: 120, overflow: 'hidden' }}>
+          <div className="starts-large" style={BLOCK}>
+            Starts large
+          </div>
+          <div className="slides-up" style={BLOCK}>
+            Slides up
+          </div>
+        </div>
+      </Drawer.Content>
+    )
+  if (pushed)
+    return (
+      <Drawer.Content className="sized">
+        <div style={BLOCK}>One</div>
+        <div
+          className={kind === 'push-class' ? 'push' : undefined}
+          style={
+            kind === 'push-class'
+              ? BLOCK
+              : { ...BLOCK, marginBlockStart: 'auto' }
+          }
+        >
+          Two
+        </div>
+      </Drawer.Content>
+    )
+  return (
+    <Drawer.Content
+      className="sized"
+      style={
+        kind === 'block'
+          ? { display: 'block', padding: '20px 0 24px' }
+          : { gap: 16, padding: '20px 0 24px', borderTop: '2px solid' }
+      }
+    >
+      <div style={BLOCK}>One</div>
+      <div style={{ ...BLOCK, margin: '8px 0 12px' }}>Two</div>
+      <div style={{ ...BLOCK, marginTop: 30 }}>Three</div>
+    </Drawer.Content>
+  )
+}
+
+/** A drawer that keeps its own state and is driven by its parts. */
+function Parts() {
+  const field = React.useRef<HTMLInputElement>(null)
+  const [tops, setTops] = React.useState<number[]>([])
+  return (
+    <div className="page">
+      <h1>Drawer</h1>
+      <output data-testid="tops">{tops.join(' ')}</output>
+      <Drawer
+        title="Search"
+        focusOnOpen={field}
+        dismissible={!params.has('pinned')}
+        onSettledRectChange={(rect) =>
+          setTops((all) => [...all, Math.round(rect.top)])
+        }
+      >
+        <Drawer.Trigger>Open with trigger</Drawer.Trigger>
+        <Drawer.Content className="panel">
+          <Drawer.Handle />
+          <input ref={field} aria-label="Search" />
+          <Drawer.Close>Done</Drawer.Close>
+        </Drawer.Content>
+      </Drawer>
+    </div>
+  )
+}
+
 function Demo() {
   const [open, setOpen] = React.useState(false)
   const [second, setSecond] = React.useState(false)
   const [snap, setSnap] = React.useState('')
+  const [tops, setTops] = React.useState<number[]>([])
   const shared: Partial<DrawerProps> = {
     stack: params.has('stack'),
     snapPoints: snaps,
@@ -60,14 +147,25 @@ function Demo() {
         Open second
       </button>
       <output data-testid="snap">{snap}</output>
+      <output data-testid="tops">{tops.join(' ')}</output>
       <Drawer
         open={open}
         onOpenChange={setOpen}
         onSnapPointChange={(point) => setSnap(String(point))}
         title="Songs"
+        onSettledRectChange={(rect) =>
+          setTops((all) => [...all, Math.round(rect.top)])
+        }
         {...shared}
+        {...(pushed
+          ? { snapPoints: ['auto', 0.9], defaultSnapPoint: 'auto' }
+          : {})}
       >
-        <Panel title="Song" close={() => setOpen(false)} />
+        {params.has('sized') ? (
+          <Sized kind={params.get('sized') ?? ''} />
+        ) : (
+          <Panel title="Song" close={() => setOpen(false)} />
+        )}
       </Drawer>
       {params.has('stack') ? (
         <Drawer
@@ -93,5 +191,5 @@ if (ssr) {
     onRecoverableError: (error) => console.error(error),
   })
 } else {
-  createRoot(root).render(<Demo />)
+  createRoot(root).render(params.has('parts') ? <Parts /> : <Demo />)
 }

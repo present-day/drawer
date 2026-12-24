@@ -103,6 +103,20 @@ describe('drawer stack', () => {
     ja.leave()
   })
 
+  it('tells the drawers behind when one in front moves them', () => {
+    vi.stubGlobal('CSS', { supports: () => true })
+    const back = vi.fn()
+    const front = vi.fn()
+    joinStack({ ...entry('--a'), onMoved: back })
+    const jb = joinStack({ ...entry('--b', 0), onMoved: front })
+    expect(back).toHaveBeenCalledTimes(1)
+    jb.update({ start: 0, end: 420 })
+    expect(back).toHaveBeenCalledTimes(2)
+    jb.leave()
+    expect(back).toHaveBeenCalledTimes(3)
+    expect(front).not.toHaveBeenCalled()
+  })
+
   it("keeps the page's own timeline scope while drawers are open", () => {
     vi.stubGlobal('CSS', { supports: () => true })
     const root = document.documentElement.style
