@@ -18,6 +18,8 @@ export type StackEntry = {
   range: { start: number; end: number }
   /** Called with this drawer's position, 0 at the back, whenever the stack changes. */
   onDepth?: (depth: number) => void
+  /** Called when a drawer in front starts moving this one, or lets it back. */
+  onMoved?: () => void
 }
 
 const entries: StackEntry[] = []
@@ -114,6 +116,10 @@ function sync() {
   })
 }
 
+function movedBehind(entry: StackEntry) {
+  for (const e of entries.slice(0, entries.indexOf(entry))) e.onMoved?.()
+}
+
 /** Adds a drawer to the top of the stack. Returns an update and a leave. */
 export function joinStack(entry: StackEntry): {
   update: (range: StackEntry['range']) => void
@@ -121,6 +127,7 @@ export function joinStack(entry: StackEntry): {
 } {
   entries.push(entry)
   sync()
+  movedBehind(entry)
   return {
     update: (range) => {
       if (range.start === entry.range.start && range.end === entry.range.end) {
@@ -128,6 +135,7 @@ export function joinStack(entry: StackEntry): {
       }
       entry.range = range
       sync()
+      movedBehind(entry)
     },
     leave: () => {
       const i = entries.indexOf(entry)
@@ -152,6 +160,7 @@ export function joinStack(entry: StackEntry): {
           easing: STACK_TIMING.easing,
         })
       })
+      for (const e of behind) e.onMoved?.()
     },
   }
 }

@@ -17,7 +17,8 @@ import type {
   ViewportInfo,
 } from '../../types'
 import { getLockCount } from '../../utils'
-import { Drawer, REGROW_WAIT_MS } from './Drawer'
+import { REGROW_WAIT_MS } from './Drawer'
+import { Drawer } from './DrawerShell'
 import { nearestIndex, writeBackdropOpacity } from './geometry'
 
 const VIEWPORT = 900
@@ -393,6 +394,23 @@ describe('Drawer (scroll engine)', () => {
     settleAt(VIEWPORT)
     expect(scroller()).toHaveAttribute('data-scroll-drawer-full')
   })
+
+  it.each([[[420, 200]], [[200, 420, 300]]])(
+    'with keyboardExpand, opens and unlocks at the tallest of %j',
+    async (given) => {
+      renderDrawer({ snapPoints: given, keyboardExpand: true })
+      await act(
+        () => new Promise<void>((r) => requestAnimationFrame(() => r())),
+      )
+      expect(scrollTo).toHaveBeenLastCalledWith(
+        expect.objectContaining({ top: 420 }),
+      )
+      settleAt(200)
+      expect(scroller()).not.toHaveAttribute('data-scroll-drawer-full')
+      settleAt(420)
+      expect(scroller()).toHaveAttribute('data-scroll-drawer-full')
+    },
+  )
 
   it('keeps the content attached when the drawer re-renders', () => {
     const contentRef = vi.fn()
