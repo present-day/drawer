@@ -45,7 +45,13 @@ export default defineConfig({
       if (!code.includes('react/jsx-runtime')) continue
       if (!name.startsWith('chunk-'))
         throw new Error(`${name} renders: its styles need a chunk to load from`)
-      if (!code.startsWith(line)) await writeFile(file, line + code)
+      if (!code.startsWith(line)) {
+        await writeFile(file, line + code)
+        // Each `;` in `mappings` is one generated line.
+        const map = JSON.parse(await readFile(`${file}.map`, 'utf8'))
+        map.mappings = `;${map.mappings}`
+        await writeFile(`${file}.map`, JSON.stringify(map))
+      }
       linked++
     }
     if (linked === 0) throw new Error('No chunk loads the stylesheet')
