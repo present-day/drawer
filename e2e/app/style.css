@@ -68,3 +68,7 @@ main > button,
 .slides-up {
   animation: slides-up 600ms both;
 }
+
+.push {
+  margin-block-start: auto;
+}

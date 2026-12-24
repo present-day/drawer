@@ -52,6 +52,42 @@ describe('measureIntrinsicAutoHeight', () => {
     root.remove()
   })
 
+  it.each([
+    [-30, 20, 110],
+    [-30, -10, 90],
+    [20, -5, 135],
+  ])(
+    'collapses margins of %ipx and %ipx to a height of %i',
+    (below, above, height) => {
+      const root = block(0, 'display:block')
+      root.append(
+        block(60, `margin-bottom:${below}px`),
+        block(60, `margin-top:${above}px`),
+      )
+      document.body.append(root)
+      expect(measureIntrinsicAutoHeight(root)).toBe(height)
+      root.remove()
+    },
+  )
+
+  it('shrinks when a region that no longer overflows loses its padding', () => {
+    const root = block(0, 'display:flex')
+    const region = block(120, 'padding-bottom:50px')
+    region.setAttribute('data-drawer-scroll', '')
+    region.append(block(100))
+    root.append(region)
+    document.body.append(root)
+    let client = 120
+    Object.defineProperty(region, 'clientHeight', { get: () => client })
+    Object.defineProperty(region, 'scrollHeight', { value: 150 })
+    expect(measureIntrinsicAutoHeight(root)).toBe(150)
+    client = 150
+    expect(measureIntrinsicAutoHeight(root)).toBe(150)
+    region.style.paddingBottom = '0px'
+    expect(measureIntrinsicAutoHeight(root)).toBe(100)
+    root.remove()
+  })
+
   it('skips children that are out of flow', () => {
     const root = block(0, 'display:flex;row-gap:10px')
     root.append(block(60), block(60), block(0, 'position:absolute;margin:40px'))

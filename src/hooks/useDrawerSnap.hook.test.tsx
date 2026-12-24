@@ -1,6 +1,6 @@
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { createRef } from 'react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { useDrawerSnap } from './useDrawerSnap'
 
@@ -93,6 +93,46 @@ describe('useDrawerSnap (hook)', () => {
     } finally {
       el.remove()
       globalThis.ResizeObserver = prevRo
+    }
+  })
+
+  it('measures again once an animation that kept overflow out has ended', async () => {
+    class FakeEffect {
+      getTiming = () => ({ iterations: 1 })
+      getKeyframes = () => [{ transform: 'scale(2)' }]
+    }
+    vi.stubGlobal('KeyframeEffect', FakeEffect)
+    let finish: () => void = () => {}
+    const finished = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    let running = [{ playState: 'running', effect: new FakeEffect(), finished }]
+    const el = document.createElement('div')
+    const child = document.createElement('div')
+    Object.defineProperty(child, 'offsetHeight', { value: 100 })
+    Object.defineProperty(child, 'clientHeight', { value: 100 })
+    Object.defineProperty(child, 'scrollHeight', { value: 180 })
+    child.getAnimations = () => running as unknown as Animation[]
+    el.append(child)
+    document.body.append(el)
+    try {
+      const { result } = renderHook(() =>
+        useDrawerSnap({
+          snapPoints: ['auto'],
+          viewportHeight: 800,
+          topInsetPx: 0,
+          contentMeasureRef: { current: el },
+        }),
+      )
+      await waitFor(() => expect(result.current.snapHeights[0]).toBe(100))
+      // Past the frame a mutation or resize would have measured in.
+      await act(() => new Promise((r) => setTimeout(r, 50)))
+      running = []
+      finish()
+      await waitFor(() => expect(result.current.snapHeights[0]).toBe(180))
+    } finally {
+      el.remove()
+      vi.unstubAllGlobals()
     }
   })
 

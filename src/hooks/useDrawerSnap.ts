@@ -183,12 +183,29 @@ export type MovingListener = (
  * until the container is laid out again. Adding and removing an empty element
  * is the lightest change found that makes it do so.
  */
-export function refreshScrollHeight(container: HTMLElement): void {
+function refreshScrollHeight(container: HTMLElement): void {
   if (!container.isConnected) return
   const probe = document.createElement('span')
   container.appendChild(probe)
   void container.offsetHeight
   probe.remove()
+}
+
+/** A listener that calls `measure` once the animations it is told of have ended. */
+export function measureAfterMoving(measure: () => void): MovingListener {
+  let waiting = false
+  const moved = new Set<HTMLElement>()
+  return (animations, container) => {
+    moved.add(container)
+    if (waiting) return
+    waiting = true
+    void Promise.allSettled(animations.map((a) => a.finished)).then(() => {
+      waiting = false
+      for (const el of moved) refreshScrollHeight(el)
+      moved.clear()
+      measure()
+    })
+  }
 }
 
 /**
@@ -222,6 +239,15 @@ export function maxDescendantScrollOverflow(
 
 const px = (value: string) => Number.parseFloat(value) || 0
 
+function hasAutoMargin(
+  style: CSSStyleDeclaration,
+  side: 'top' | 'bottom',
+): boolean {
+  return side === 'top'
+    ? style.marginTop === 'auto' || style.marginBlockStart === 'auto'
+    : style.marginBottom === 'auto' || style.marginBlockEnd === 'auto'
+}
+
 let autoMarginSelectors: {
   at: number
   top: string[]
@@ -239,8 +265,8 @@ function scanAutoMargins() {
       const style = (rule as CSSStyleRule).style
       const selector = (rule as CSSStyleRule).selectorText
       if (style && selector) {
-        if (style.marginTop === 'auto') found.top.push(selector)
-        if (style.marginBottom === 'auto') found.bottom.push(selector)
+        if (hasAutoMargin(style, 'top')) found.top.push(selector)
+        if (hasAutoMargin(style, 'bottom')) found.bottom.push(selector)
       }
       const nested = (rule as CSSGroupingRule).cssRules
       if (nested) visit(nested)
@@ -262,8 +288,7 @@ function scanAutoMargins() {
  * up, which is the sheet's size, not the content's.
  */
 function isAutoMargin(el: HTMLElement, side: 'top' | 'bottom'): boolean {
-  const property = side === 'top' ? 'marginTop' : 'marginBottom'
-  if (el.style[property] === 'auto') return true
+  if (hasAutoMargin(el.style, side)) return true
   if (typeof el.computedStyleMap === 'function') {
     return el.computedStyleMap().get(`margin-${side}`)?.toString() === 'auto'
   }
@@ -274,6 +299,10 @@ function isAutoMargin(el: HTMLElement, side: 'top' | 'bottom'): boolean {
       return false
     }
   })
+}
+
+function collapse(a: number, b: number): number {
+  return Math.max(a, b, 0) + Math.min(a, b, 0)
 }
 
 /**
@@ -308,7 +337,7 @@ function spaceAround(root: HTMLElement): number {
   flow.forEach((margin, index) => {
     const before = flow[index - 1]
     // The first and last margins stay inside only behind padding or a border.
-    if (before) space += Math.max(before.bottom, margin.top)
+    if (before) space += collapse(before.bottom, margin.top)
     else if (px(style.paddingTop) + px(style.borderTopWidth) > 0)
       space += margin.top
     if (
@@ -323,7 +352,7 @@ function spaceAround(root: HTMLElement): number {
 /** What a scroll region measured when it last overflowed. */
 const overflowed = new WeakMap<
   HTMLElement,
-  { inner: number; natural: number }
+  { inner: number; space: number; natural: number }
 >()
 
 /**
@@ -370,16 +399,20 @@ export function measureIntrinsicAutoHeight(
       for (const grand of child.children) {
         if (grand instanceof HTMLElement) inner += grand.offsetHeight
       }
+      const space = spaceAround(child)
       if (scrollOverflow > 0) {
         sum += child.scrollHeight
-        overflowed.set(child, { inner, natural: child.scrollHeight })
+        overflowed.set(child, { inner, space, natural: child.scrollHeight })
       } else {
         // The children's heights leave out their margins and the region's
         // padding, which `scrollHeight` had while it overflowed. Sized by the
         // smaller number the region overflows again, and the sheet would
         // step between the two for good.
         const seen = overflowed.get(child)
-        sum += inner > 0 && seen?.inner === inner ? seen.natural : inner
+        sum +=
+          inner > 0 && seen?.inner === inner && seen.space === space
+            ? seen.natural
+            : inner
       }
     } else {
       const withDescendantOverflow =
@@ -407,18 +440,22 @@ function bindAutoMeasureObservers(
   onMeasure: (height: number) => void,
 ): () => void {
   let raf = 0
+  let stopped = false
 
   const runMeasure = () => {
-    onMeasure(measureIntrinsicAutoHeight(root))
+    onMeasure(measureIntrinsicAutoHeight(root, onMoving))
   }
 
   const schedule = () => {
+    if (stopped) return
     cancelAnimationFrame(raf)
     raf = requestAnimationFrame(() => {
       raf = 0
       runMeasure()
     })
   }
+
+  const onMoving = measureAfterMoving(schedule)
 
   const observed = new WeakSet<HTMLElement>()
   const observeIfNeeded = (el: HTMLElement, ro: ResizeObserver) => {
@@ -462,6 +499,7 @@ function bindAutoMeasureObservers(
   schedule()
 
   return () => {
+    stopped = true
     cancelAnimationFrame(raf)
     cancelAnimationFrame(moRaf)
     root.removeEventListener('load', schedule, true)

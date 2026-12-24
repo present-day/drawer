@@ -956,10 +956,7 @@ function KeyboardExpandDemo() {
         snapPoints={[0.45, 0.7]}
         keyboardExpand
       >
-        <Drawer.Content>
-          <Drawer.Handle />
-          <SearchWithListContent kind="snaps" />
-        </Drawer.Content>
+        <SearchWithListContent kind="snaps" />
       </Drawer>
     </DemoPage>
   )

@@ -25,9 +25,8 @@ import {
 } from '../../constants'
 import { DrawerSlotsProvider, useDrawerSlots } from '../../drawerSlotsContext'
 import {
-  type MovingListener,
+  measureAfterMoving,
   measureIntrinsicAutoHeight,
-  refreshScrollHeight,
   resolveSnapPointsToHeights,
   resolveSnapValueToPx,
 } from '../../hooks/useDrawerSnap'
@@ -325,8 +324,21 @@ function backdropRange(stops: Stops, fadeFromIndex?: number): BackdropRange {
   }
 }
 
+export type DrawerEngineProps = DrawerProps & {
+  /**
+   * The stops the app gave, when the outer `Drawer` has added one of its own.
+   * The defaults for opening and `contentScrollFrom` are the tallest of these.
+   */
+  givenStops?: readonly SnapPoint[]
+  /**
+   * The sheet is at a stop with no scroll, snap or drag moving it. Also called
+   * when the stack moves a resting sheet, whose animation may still be running.
+   */
+  onRest?: (atRest: () => boolean) => void
+}
+
 /** The scroll engine: everything `Drawer` does once its props are settled. */
-export const DrawerEngine = forwardRef<DrawerRef, DrawerProps>(
+export const DrawerEngine = forwardRef<DrawerRef, DrawerEngineProps>(
   function DrawerEngine(props, ref) {
     const {
       open: controlledOpen,
@@ -391,6 +403,9 @@ export const DrawerEngine = forwardRef<DrawerRef, DrawerProps>(
     const aimRef = useRef<number | null>(null)
     /** A resting sheet's move to new stops, started but not yet settled. */
     const movingRef = useRef(false)
+    /** The scroller has moved since `settle` last ran. */
+    const scrollingRef = useRef(false)
+    const notifyRestRef = useRef<(() => void) | null>(null)
     /** `settle`, for `scrollToIndex`, which `settle` itself depends on. */
     const settleRef = useRef<(() => void) | null>(null)
     /** Writes the backdrop's opacity where scroll timelines can't. */
@@ -457,6 +472,7 @@ export const DrawerEngine = forwardRef<DrawerRef, DrawerProps>(
             !(latest.current.dismissible ?? true),
           ),
           onDepth: (depth) => setStacked(depth > 0),
+          onMoved: () => notifyRestRef.current?.(),
         })
       }
       joinStackRef.current = join
@@ -504,19 +520,10 @@ export const DrawerEngine = forwardRef<DrawerRef, DrawerProps>(
 
     // An element that starts enlarged or slides in is left out of the
     // automatic height while it moves; measure again once it has landed.
-    const awaitingMovingRef = useRef(false)
-    const movedRef = useRef(new Set<HTMLElement>())
-    const awaitMoving = useCallback<MovingListener>((animations, container) => {
-      movedRef.current.add(container)
-      if (awaitingMovingRef.current) return
-      awaitingMovingRef.current = true
-      void Promise.allSettled(animations.map((a) => a.finished)).then(() => {
-        awaitingMovingRef.current = false
-        for (const moved of movedRef.current) refreshScrollHeight(moved)
-        movedRef.current.clear()
-        remeasureRef.current?.()
-      })
-    }, [])
+    const awaitMoving = useMemo(
+      () => measureAfterMoving(() => remeasureRef.current?.()),
+      [],
+    )
 
     const resolveStops = useCallback(
       (viewportPx?: number): Stops | null => {
@@ -619,6 +626,27 @@ export const DrawerEngine = forwardRef<DrawerRef, DrawerProps>(
         draggingRef.current || (!!session && session.started && !session.ended)
       )
     }, [])
+
+    const atRest = useCallback(
+      (): boolean =>
+        openRef.current &&
+        !closingRef.current &&
+        lastIndexRef.current !== null &&
+        !scrollingRef.current &&
+        !movingRef.current &&
+        aimRef.current === null &&
+        enteringRef.current === null &&
+        !dragActive(),
+      [dragActive],
+    )
+
+    const notifyRest = useCallback(() => {
+      if (atRest()) latest.current.onRest?.(atRest)
+    }, [atRest])
+
+    useInsertionEffect(() => {
+      notifyRestRef.current = notifyRest
+    })
 
     // As iOS's keyboardDismissMode: a drag that takes the field out of view
     // closes the keyboard, rather than leaving it to notice much later.
@@ -807,14 +835,22 @@ export const DrawerEngine = forwardRef<DrawerRef, DrawerProps>(
       [physicalTop, visibleHeight],
     )
 
+    const tallestIndex = useCallback((s: Stops): number => {
+      const given = latest.current.givenStops
+      for (let i = s.raw.length - 1; given && i >= 0; i--) {
+        if (given.includes(s.raw[i] as SnapPoint)) return i
+      }
+      return s.heights.length - 1
+    }, [])
+
     const targetIndex = useCallback((): number => {
       const s = stopsRef.current
       if (!s) return 0
       const p = latest.current
       const wanted = p.activeSnapPoint ?? p.defaultSnapPoint
       const i = wanted === undefined ? -1 : indexOfPoint(wanted)
-      return i === -1 ? s.heights.length - 1 : i
-    }, [indexOfPoint])
+      return i === -1 ? tallestIndex(s) : i
+    }, [indexOfPoint, tallestIndex])
 
     /**
      * Gives a pinned sheet that has scrolled in its offset, in place: the
@@ -866,6 +902,7 @@ export const DrawerEngine = forwardRef<DrawerRef, DrawerProps>(
       const el = scrollerRef.current
       const s = stopsRef.current
       if (!el || !s || draggingRef.current) return
+      scrollingRef.current = false
       const pinTop = pinTopRef.current
       pinTopRef.current = null
       if (
@@ -999,7 +1036,7 @@ export const DrawerEngine = forwardRef<DrawerRef, DrawerProps>(
         }
       }
       const from = p.contentScrollFrom
-      const unlockAt = from === undefined ? pos.length - 1 : indexOfPoint(from)
+      const unlockAt = from === undefined ? tallestIndex(s) : indexOfPoint(from)
       el.toggleAttribute(
         'data-scroll-drawer-full',
         unlockAt !== -1 && index >= unlockAt,
@@ -1037,10 +1074,12 @@ export const DrawerEngine = forwardRef<DrawerRef, DrawerProps>(
       }
       p.onAnimationComplete?.(raw)
       p.onHeightChange?.(visibleHeight())
+      notifyRest()
     }, [
       dragInfo,
       indexOfPoint,
       layoutHidden,
+      notifyRest,
       physicalTop,
       pin,
       pxOfPoint,
@@ -1048,6 +1087,7 @@ export const DrawerEngine = forwardRef<DrawerRef, DrawerProps>(
       restingTop,
       scrollToIndex,
       setOpen,
+      tallestIndex,
       visibleHeight,
     ])
 
@@ -1372,6 +1412,7 @@ export const DrawerEngine = forwardRef<DrawerRef, DrawerProps>(
       // A touch still down when it last closed never saw its touchend.
       sessionRef.current = null
       aimRef.current = null
+      scrollingRef.current = false
       entryIndexRef.current = targetIndex()
       // Only a pinned sheet that can't scroll in (reduced motion) has its offset.
       const pinned = stops.offset > 0
@@ -1540,6 +1581,11 @@ export const DrawerEngine = forwardRef<DrawerRef, DrawerProps>(
         holdKeyScroll()
       }
       const onScroll = () => {
+        // WebKit sends no scrollend for the write `pin` makes inside one.
+        const pinTop = pinTopRef.current
+        if (pinTop === null || Math.abs(el.scrollTop - pinTop) > EDGE_PX) {
+          scrollingRef.current = true
+        }
         if (el.hasAttribute('data-scroll-drawer-key-scroll')) holdKeyScroll()
         dropDetached()
         if (el.scrollTop > EDGE_PX) armedRef.current = true
@@ -1718,7 +1764,10 @@ export const DrawerEngine = forwardRef<DrawerRef, DrawerProps>(
         })
         return () => {
           cancel()
-          if (!left && !stackRef.current) joinStackRef.current?.()
+          if (left) return
+          if (!stackRef.current) joinStackRef.current?.()
+          // Reopened: it is back at its stop with no scroll to settle it.
+          notifyRestRef.current?.()
         }
       }
       if (el.scrollTop <= EDGE_PX) {

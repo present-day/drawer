@@ -9,9 +9,11 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useInsertionEffect,
   useMemo,
   useRef,
   useState,
+  version,
 } from 'react'
 import { SNAP_POINT } from '../../constants'
 import type {
@@ -44,7 +46,39 @@ export type DrawerButtonProps = React.ComponentPropsWithoutRef<'button'> & {
   asChild?: boolean
 }
 
-type ClickProps = { onClick?: (event: React.MouseEvent<HTMLElement>) => void }
+type ChildProps = {
+  onClick?: (event: React.MouseEvent<HTMLElement>) => void
+  ref?: React.Ref<HTMLElement>
+}
+
+/** React 19 moved an element's ref into its props; reading the other place warns. */
+function refOf(child: React.ReactElement<ChildProps>) {
+  return Number.parseInt(version, 10) >= 19
+    ? child.props.ref
+    : (child as { ref?: React.Ref<HTMLElement> }).ref
+}
+
+type RefCleanup = (() => void) | undefined
+
+function assignRef<T>(ref: React.Ref<T>, value: T | null): RefCleanup {
+  if (typeof ref === 'function') return ref(value) as RefCleanup
+  if (ref) (ref as React.MutableRefObject<T | null>).current = value
+}
+
+function composeRefs<T>(a: React.Ref<T>, b: React.Ref<T>): React.Ref<T> {
+  if (!a || !b) return a || b
+  return (value: T | null) => {
+    const undoA = assignRef(a, value)
+    const undoB = assignRef(b, value)
+    if (!undoA && !undoB) return
+    return () => {
+      if (undoA) undoA()
+      else assignRef(a, null)
+      if (undoB) undoB()
+      else assignRef(b, null)
+    }
+  }
+}
 
 const ControlButton = forwardRef<
   HTMLButtonElement,
@@ -54,16 +88,23 @@ const ControlButton = forwardRef<
   ref,
 ) {
   const { onOpenChange } = useControl(part)
-  if (asChild && isValidElement<ClickProps>(children)) {
-    const child = children
+  const child =
+    asChild && isValidElement<ChildProps>(children) ? children : null
+  const childRef = (child && refOf(child)) ?? null
+  const setRefs = useMemo(
+    () => composeRefs(childRef, ref as React.Ref<HTMLElement>),
+    [childRef, ref],
+  )
+  if (child) {
     return cloneElement(child, {
       ...rest,
-      ref,
+      ref: setRefs,
       onClick: (event: React.MouseEvent<HTMLElement>) => {
         child.props.onClick?.(event)
+        onClick?.(event as React.MouseEvent<HTMLButtonElement>)
         if (!event.defaultPrevented) onOpenChange(next)
       },
-    } as ClickProps)
+    })
   }
   return (
     <button
@@ -165,13 +206,9 @@ const DrawerShell = forwardRef<DrawerRef, DrawerProps>(function Drawer(
     keyboardExpand = false,
     onSettledRectChange,
     snapPoints,
-    defaultSnapPoint,
-    contentScrollFrom,
     topInsetPx,
     keyboardTopInset,
     onViewportChange,
-    onHeightChange,
-    onAnimationComplete,
     ...rest
   },
   ref,
@@ -180,7 +217,9 @@ const DrawerShell = forwardRef<DrawerRef, DrawerProps>(function Drawer(
   const controlled = controlledOpen !== undefined
   const open = controlled ? controlledOpen : ownOpen
   const onOpenChangeRef = useRef(onOpenChange)
-  onOpenChangeRef.current = onOpenChange
+  useInsertionEffect(() => {
+    onOpenChangeRef.current = onOpenChange
+  })
   const change = useCallback(
     (next: boolean) => {
       if (!controlled) setOwnOpen(next)
@@ -216,19 +255,8 @@ const DrawerShell = forwardRef<DrawerRef, DrawerProps>(function Drawer(
     setTypingTopInsetPx(null)
   }, [open])
 
-  const handleAnimationComplete = useCallback(
-    (point: SnapPoint) => {
-      onAnimationComplete?.(point)
-      if (!focusOnOpen || focusedRef.current) return
-      focusedRef.current = true
-      focusOnOpen.current?.focus()
-    },
-    [onAnimationComplete, focusOnOpen],
-  )
-
   // `snapTo` lands on the nearest stop, so the keyboard needs a top stop to
-  // rise to. An omitted default opens at the tallest stop, so it is pinned to
-  // the tallest of the stops that were given.
+  // rise to. The engine still opens at the tallest of the stops given.
   const given = snapPoints ?? DEFAULT_SNAP_POINTS
   const hasTop =
     given.includes(SNAP_POINT.MAX) || given.includes(SNAP_POINT.FULL)
@@ -237,7 +265,6 @@ const DrawerShell = forwardRef<DrawerRef, DrawerProps>(function Drawer(
     () => (addsTop ? [...given, SNAP_POINT.MAX] : snapPoints),
     [addsTop, given, snapPoints],
   )
-  const givenTop = addsTop ? given[given.length - 1] : undefined
   const topStop = given.includes(SNAP_POINT.FULL)
     ? SNAP_POINT.FULL
     : SNAP_POINT.MAX
@@ -264,32 +291,37 @@ const DrawerShell = forwardRef<DrawerRef, DrawerProps>(function Drawer(
   )
 
   const waitingRef = useRef(false)
-  const publishRect = useCallback(() => {
-    const el = contentRef.current
-    if (!onSettledRectChange || !el) return
-    const sliding = slidingAnimations(el)
-    if (sliding.length > 0) {
-      if (waitingRef.current) return
-      waitingRef.current = true
-      void Promise.allSettled(sliding.map((a) => a.finished)).then(() => {
-        waitingRef.current = false
-        publishRect()
-      })
-      return
-    }
-    const rect = el.getBoundingClientRect()
-    const top = Math.round(rect.top)
-    if (top === lastTopRef.current) return
-    lastTopRef.current = top
-    onSettledRectChange(rect)
-  }, [onSettledRectChange])
-
-  const handleHeightChange = useCallback(
-    (height: number) => {
-      onHeightChange?.(height)
-      publishRect()
+  const publishRect = useCallback(
+    (atRest: () => boolean) => {
+      const el = contentRef.current
+      if (!onSettledRectChange || !el || !atRest()) return
+      const sliding = slidingAnimations(el)
+      if (sliding.length > 0) {
+        if (waitingRef.current) return
+        waitingRef.current = true
+        void Promise.allSettled(sliding.map((a) => a.finished)).then(() => {
+          waitingRef.current = false
+          publishRect(atRest)
+        })
+        return
+      }
+      const rect = el.getBoundingClientRect()
+      const top = Math.round(rect.top)
+      if (top === lastTopRef.current) return
+      lastTopRef.current = top
+      onSettledRectChange(rect)
     },
-    [onHeightChange, publishRect],
+    [onSettledRectChange],
+  )
+
+  const handleRest = useCallback(
+    (atRest: () => boolean) => {
+      publishRect(atRest)
+      if (!focusOnOpen || focusedRef.current) return
+      focusedRef.current = true
+      focusOnOpen.current?.focus()
+    },
+    [publishRect, focusOnOpen],
   )
 
   const triggers: React.ReactNode[] = []
@@ -309,13 +341,11 @@ const DrawerShell = forwardRef<DrawerRef, DrawerProps>(function Drawer(
           open={open}
           onOpenChange={change}
           snapPoints={stops}
-          defaultSnapPoint={defaultSnapPoint ?? givenTop}
-          contentScrollFrom={contentScrollFrom ?? givenTop}
+          givenStops={addsTop ? given : undefined}
           topInsetPx={typingTopInsetPx ?? topInsetPx}
           keyboardTopInset={keyboardTopInset}
           onViewportChange={handleViewportChange}
-          onHeightChange={handleHeightChange}
-          onAnimationComplete={handleAnimationComplete}
+          onRest={handleRest}
           {...rest}
         >
           <ControlContext.Provider value={control}>

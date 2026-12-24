@@ -75,6 +75,20 @@ test.describe('what automatic height counts', () => {
     expect(await contentBox(page)).toEqual({ height: 262, below: 0 })
   })
 
+  for (const kind of ['push-style', 'push-class']) {
+    test(`counts a logical auto margin as none, ${kind}`, async ({ page }) => {
+      // As in browsers without it, where the margin is read from the styles.
+      await page.addInitScript(() => {
+        Reflect.deleteProperty(Element.prototype, 'computedStyleMap')
+      })
+      await open(page, `sized=${kind}`)
+      const shown = await sheet(page).evaluate((el) =>
+        Math.round(innerHeight - el.getBoundingClientRect().top),
+      )
+      expect(shown).toBe(120)
+    })
+  }
+
   test('ignores an element that starts enlarged or slides in', async ({
     page,
   }) => {
@@ -141,12 +155,77 @@ test.describe('parts', () => {
     const resting = await content(page).evaluate((el) =>
       Math.round(el.getBoundingClientRect().top),
     )
-    await expect
-      .poll(async () =>
-        ((await page.getByTestId('tops').textContent()) ?? '').split(' ').pop(),
-      )
-      .toBe(String(resting))
+    await expect(page.getByTestId('tops')).toHaveText(String(resting))
   })
+
+  test('reports every rest of a drag between stops and nothing in between', async ({
+    page,
+  }) => {
+    await open(page, 'snaps&long')
+    const top = () =>
+      content(page).evaluate((el) => Math.round(el.getBoundingClientRect().top))
+    const first = await top()
+    const { height } = page.viewportSize() ?? { height: 0 }
+    await drag(page, handle(page), -height * 0.25)
+    await expect(page.getByTestId('snap')).toHaveText('0.9')
+    await settled(sheet(page))
+    await expect(page.getByTestId('tops')).toHaveText(`${first} ${await top()}`)
+  })
+
+  test('reports where a drawer rests behind another, and back in front', async ({
+    page,
+  }) => {
+    await open(page, 'stack')
+    const top = () =>
+      content(page).evaluate((el) => Math.round(el.getBoundingClientRect().top))
+    const alone = await top()
+    await expect(page.getByTestId('tops')).toHaveText(String(alone))
+    await click(button(page, 'Open second'))
+    await expect(page.locator('[data-scroll-drawer-sheet]')).toHaveCount(2)
+    await settled(sheet(page))
+    const behind = await top()
+    expect(behind).not.toBe(alone)
+    await expect(page.getByTestId('tops')).toHaveText(`${alone} ${behind}`)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('[data-scroll-drawer-sheet]')).toHaveCount(1)
+    await expect(page.getByTestId('tops')).toHaveText(
+      `${alone} ${behind} ${alone}`,
+    )
+  })
+
+  test('focuses the field again when reopened during the exit', async ({
+    page,
+  }) => {
+    await page.goto('/?parts&pinned')
+    await button(page, 'Open with trigger').click()
+    const field = page
+      .locator('[aria-label="Search"]')
+      .and(page.locator('input'))
+    await expect(field).toBeFocused()
+    await settled(sheet(page))
+    await page.evaluate(async () => {
+      const named = (name: string) =>
+        [...document.querySelectorAll('button')].find(
+          (el) => el.textContent === name,
+        )
+      const frame = () => new Promise(requestAnimationFrame)
+      named('Done')?.click()
+      await frame()
+      await frame()
+      named('Open with trigger')?.click()
+    })
+    await expect(field).toBeFocused()
+  })
+})
+
+test('a hidden custom handle indicator stays hidden', async ({ page }) => {
+  await open(page, 'sized=handle')
+  const indicator = page.locator('[data-drawer-handle-indicator]').first()
+  await indicator.evaluate((el: HTMLElement) => {
+    el.removeAttribute('class')
+    el.hidden = true
+  })
+  await expect(indicator).toBeHidden()
 })
 
 test('the handle bar has a size without the package stylesheet', async ({

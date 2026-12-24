@@ -36,6 +36,9 @@ function Panel({ title, close }: { title: string; close: () => void }) {
   )
 }
 
+/** Automatic height below a taller stop, so an `auto` margin has space to fill. */
+const pushed = params.get('sized')?.startsWith('push')
+
 const BLOCK = { flex: 'none', height: 60 }
 
 /** Content whose automatic height takes more than adding up its children. */
@@ -57,6 +60,22 @@ function Sized({ kind }: { kind: string }) {
           <div className="slides-up" style={BLOCK}>
             Slides up
           </div>
+        </div>
+      </Drawer.Content>
+    )
+  if (pushed)
+    return (
+      <Drawer.Content className="sized">
+        <div style={BLOCK}>One</div>
+        <div
+          className={kind === 'push-class' ? 'push' : undefined}
+          style={
+            kind === 'push-class'
+              ? BLOCK
+              : { ...BLOCK, marginBlockStart: 'auto' }
+          }
+        >
+          Two
         </div>
       </Drawer.Content>
     )
@@ -87,6 +106,7 @@ function Parts() {
       <Drawer
         title="Search"
         focusOnOpen={field}
+        dismissible={!params.has('pinned')}
         onSettledRectChange={(rect) =>
           setTops((all) => [...all, Math.round(rect.top)])
         }
@@ -106,6 +126,7 @@ function Demo() {
   const [open, setOpen] = React.useState(false)
   const [second, setSecond] = React.useState(false)
   const [snap, setSnap] = React.useState('')
+  const [tops, setTops] = React.useState<number[]>([])
   const shared: Partial<DrawerProps> = {
     stack: params.has('stack'),
     snapPoints: snaps,
@@ -126,12 +147,19 @@ function Demo() {
         Open second
       </button>
       <output data-testid="snap">{snap}</output>
+      <output data-testid="tops">{tops.join(' ')}</output>
       <Drawer
         open={open}
         onOpenChange={setOpen}
         onSnapPointChange={(point) => setSnap(String(point))}
         title="Songs"
+        onSettledRectChange={(rect) =>
+          setTops((all) => [...all, Math.round(rect.top)])
+        }
         {...shared}
+        {...(pushed
+          ? { snapPoints: ['auto', 0.9], defaultSnapPoint: 'auto' }
+          : {})}
       >
         {params.has('sized') ? (
           <Sized kind={params.get('sized') ?? ''} />

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DrawerProps, DrawerRef, ViewportInfo } from '../../types'
 
 const engine = vi.hoisted(() => ({
-  props: null as DrawerProps | null,
+  props: null as DrawerEngineProps | null,
   snapTo: null as unknown as ReturnType<typeof vi.fn>,
 }))
 
@@ -15,7 +15,7 @@ vi.mock('./Drawer', async () => {
   } | null>(null)
   return {
     DrawerContentRefContext,
-    DrawerEngine: react.forwardRef<DrawerRef, DrawerProps>(
+    DrawerEngine: react.forwardRef<DrawerRef, DrawerEngineProps>(
       function FakeEngine(props, ref) {
         engine.props = props
         react.useImperativeHandle(
@@ -43,7 +43,10 @@ vi.mock('./Drawer', async () => {
   }
 })
 
+import type { DrawerEngineProps } from './Drawer'
 import { Drawer } from './DrawerShell'
+
+const atRest = () => true
 
 const viewport = (isKeyboardOpen: boolean) =>
   ({ isKeyboardOpen }) as ViewportInfo
@@ -57,6 +60,39 @@ beforeEach(() => {
   engine.props = null
   engine.snapTo = vi.fn()
 })
+
+const never = new Promise<never>(() => {})
+function Wait(): null {
+  return React.use(never)
+}
+
+/** 'Next' starts a render with the other callback, which never commits. */
+function Suspending({
+  committed,
+  discarded,
+}: {
+  committed: () => void
+  discarded: () => void
+}) {
+  const [next, setNext] = React.useState(false)
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => React.startTransition(() => setNext(true))}
+      >
+        Next
+      </button>
+      <React.Suspense>
+        <Drawer onOpenChange={next ? discarded : committed}>
+          <Drawer.Trigger>Open</Drawer.Trigger>
+          <Drawer.Content />
+        </Drawer>
+        {next ? <Wait /> : null}
+      </React.Suspense>
+    </>
+  )
+}
 
 describe('Drawer.Trigger and Drawer.Close', () => {
   it('open and close a drawer that keeps its own state', () => {
@@ -135,6 +171,69 @@ describe('Drawer.Trigger and Drawer.Close', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('run the control handler with asChild, which can prevent the change', () => {
+    const own = vi.fn()
+    render(
+      <Drawer>
+        <Drawer.Trigger asChild onClick={(event) => event.preventDefault()}>
+          <button type="button" onClick={own}>
+            Open
+          </button>
+        </Drawer.Trigger>
+        <Drawer.Content />
+      </Drawer>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }))
+    expect(own).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('give the element to the child ref and the control ref with asChild', () => {
+    const alone = React.createRef<HTMLButtonElement>()
+    const child = React.createRef<HTMLButtonElement>()
+    const control = React.createRef<HTMLButtonElement>()
+    const undo = vi.fn()
+    const { unmount } = render(
+      <Drawer defaultOpen>
+        <Drawer.Trigger asChild>
+          <button type="button" ref={alone}>
+            Open
+          </button>
+        </Drawer.Trigger>
+        <Drawer.Content>
+          <Drawer.Close asChild ref={control}>
+            <button
+              type="button"
+              ref={(el) => {
+                child.current = el
+                return undo
+              }}
+            >
+              Done
+            </button>
+          </Drawer.Close>
+        </Drawer.Content>
+      </Drawer>,
+    )
+    const done = screen.getByRole('button', { name: 'Done' })
+    expect(alone.current).toBe(screen.getByRole('button', { name: 'Open' }))
+    expect(child.current).toBe(done)
+    expect(control.current).toBe(done)
+    unmount()
+    expect(undo).toHaveBeenCalled()
+    expect(control.current).toBeNull()
+  })
+
+  it('call the committed onOpenChange, not one from a discarded render', () => {
+    const committed = vi.fn()
+    const discarded = vi.fn()
+    render(<Suspending committed={committed} discarded={discarded} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }))
+    expect(committed).toHaveBeenCalledWith(true)
+    expect(discarded).not.toHaveBeenCalled()
+  })
+
   it('throw outside a Drawer', () => {
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
     expect(() => render(<Drawer.Close>Done</Drawer.Close>)).toThrow(
@@ -160,16 +259,16 @@ describe('focusOnOpen', () => {
     const { rerender } = render(<Search open />)
     const field = () => screen.getByLabelText('Search')
     expect(document.activeElement).not.toBe(field())
-    act(() => props().onAnimationComplete?.('auto'))
+    act(() => props().onRest?.(atRest))
     expect(document.activeElement).toBe(field())
 
     field().blur()
-    act(() => props().onAnimationComplete?.('auto'))
+    act(() => props().onRest?.(atRest))
     expect(document.activeElement).not.toBe(field())
 
     rerender(<Search open={false} />)
     rerender(<Search open />)
-    act(() => props().onAnimationComplete?.('auto'))
+    act(() => props().onRest?.(atRest))
     expect(document.activeElement).toBe(field())
   })
 })
@@ -187,17 +286,16 @@ describe('keyboardExpand', () => {
   it('adds a top stop and keeps the opening height and the scroll stop', () => {
     render(sheet({ snapPoints: [0.3, 0.6] }))
     expect(props().snapPoints).toEqual([0.3, 0.6, 1])
-    expect(props().defaultSnapPoint).toBe(0.6)
-    expect(props().contentScrollFrom).toBe(0.6)
+    expect(props().givenStops).toEqual([0.3, 0.6])
   })
 
   it('leaves stops alone when there is a top stop already, or when off', () => {
     const { rerender } = render(sheet({ snapPoints: [0.3, 'full'] }))
     expect(props().snapPoints).toEqual([0.3, 'full'])
-    expect(props().defaultSnapPoint).toBeUndefined()
+    expect(props().givenStops).toBeUndefined()
     rerender(sheet({ snapPoints: [0.3, 0.6], keyboardExpand: false }))
     expect(props().snapPoints).toEqual([0.3, 0.6])
-    expect(props().defaultSnapPoint).toBeUndefined()
+    expect(props().givenStops).toBeUndefined()
   })
 
   it('rises once when the keyboard opens for a field in the sheet, and stays', () => {
@@ -246,27 +344,33 @@ describe('keyboardExpand', () => {
 describe('onSettledRectChange', () => {
   it('reports the content rectangle when its top edge has moved', () => {
     const onSettledRectChange = vi.fn()
-    const onHeightChange = vi.fn()
     render(
-      <Drawer
-        open
-        onSettledRectChange={onSettledRectChange}
-        onHeightChange={onHeightChange}
-      >
+      <Drawer open onSettledRectChange={onSettledRectChange}>
         <Drawer.Content />
       </Drawer>,
     )
     let top = 400
     screen.getByTestId('content').getBoundingClientRect = () =>
       ({ top, y: top, height: 300 }) as DOMRect
-    act(() => props().onHeightChange?.(300))
-    act(() => props().onHeightChange?.(300))
-    expect(onHeightChange).toHaveBeenCalledTimes(2)
+    act(() => props().onRest?.(atRest))
+    act(() => props().onRest?.(atRest))
     expect(onSettledRectChange).toHaveBeenCalledTimes(1)
     expect(onSettledRectChange.mock.calls[0]?.[0].top).toBe(400)
     top = 250
-    act(() => props().onHeightChange?.(450))
+    act(() => props().onRest?.(atRest))
     expect(onSettledRectChange).toHaveBeenCalledTimes(2)
+  })
+
+  it('says nothing while the sheet is only reporting its height', () => {
+    const onSettledRectChange = vi.fn()
+    render(
+      <Drawer open onSettledRectChange={onSettledRectChange}>
+        <Drawer.Content />
+      </Drawer>,
+    )
+    act(() => props().onHeightChange?.(300))
+    act(() => props().onRest?.(() => false))
+    expect(onSettledRectChange).not.toHaveBeenCalled()
   })
 
   it('waits for a slide to end before measuring', async () => {
@@ -291,7 +395,7 @@ describe('onSettledRectChange', () => {
     let running = [{ playState: 'running', effect: new FakeEffect(), finished }]
     document.getAnimations = () => running as unknown as Animation[]
 
-    act(() => props().onHeightChange?.(300))
+    act(() => props().onRest?.(atRest))
     expect(onSettledRectChange).not.toHaveBeenCalled()
     running = []
     await act(async () => {
