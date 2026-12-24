@@ -31,6 +31,7 @@
     "test:paint:ios": "bun scripts/paint-check/ios.ts",
     "test:size": "node scripts/size.mjs",
     "test:e2e": "playwright test --config e2e",
+    "test:nightly": "NIGHTLY=1 playwright test --config e2e",
     "demo:kit": "./demo/kit/pack.sh",
     "test:kit": "playwright test --config demo/kit/e2e",
     "demo:frames": "bun demo/kit/e2e/frames.ts"
