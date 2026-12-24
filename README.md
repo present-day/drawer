@@ -426,6 +426,16 @@ bun run demo:frames   # frame times per gesture at 4x CPU slowdown; build demo/k
 
 Commits on `main` that start with `fix:` or `feat:` keep a release pull request open, with the next version and `CHANGELOG.md`. Merging it tags the release and publishes it from the same `publish-npm.yml` run, through npm trusted publishing (OIDC, no token). The release pull request is opened by GitHub Actions, so CI does not run on it; `main` has already passed. A `vX.Y.Z` tag pushed by hand still publishes.
 
+### Before a release
+
+Playwright's WebKit is not iOS Safari. Before merging a release that touches the scroll engine, open the stories' standalone URLs on a real iPhone (see *Testing on a phone* above) and check:
+
+- A drawer opens at once on the first tap, with no flash of the page behind.
+- Drags follow the finger, settle on each stop, and a swipe down dismisses.
+- With `keyboardExpand`, focusing a field raises the sheet to its top stop, and it returns when the keyboard hides.
+- A list inside scrolls once the sheet is at its top stop, and hands the drag back to the sheet at the top of the list.
+- `bun run test:paint:ios` passes on a Mac (see [Development](#development)).
+
 ## Made by Present Day
 
 [Present Day](https://present.day) is a small New York studio that designs and builds apps that ship. See what else we've made, or hire us to build yours, at [present.day](https://present.day).
