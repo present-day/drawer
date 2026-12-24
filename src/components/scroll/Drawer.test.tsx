@@ -3763,6 +3763,42 @@ describe('Drawer (scroll engine)', () => {
       fireEvent.scroll(scroller())
     }
 
+    const frames = async () => {
+      for (let i = 0; i < 3; i++) {
+        await act(
+          () => new Promise<void>((r) => requestAnimationFrame(() => r())),
+        )
+      }
+    }
+
+    it('completes a reopen one pixel short of its stop once', async () => {
+      const onAnimationComplete = vi.fn()
+      const tree = (open: boolean) => (
+        <Drawer
+          open={open}
+          ariaLabel="Sheet"
+          snapPoints={[200, 420]}
+          onAnimationComplete={onAnimationComplete}
+        >
+          <Drawer.Content />
+        </Drawer>
+      )
+      const { rerender } = render(tree(true))
+      scrollTo_(420)
+      await frames()
+      vi.advanceTimersByTime(200)
+      onAnimationComplete.mockClear()
+      inFlight()
+      rerender(tree(false))
+      scrollTo_(419)
+      rerender(tree(true))
+      expect(scroller().scrollTop).toBe(420)
+      fireEvent.scroll(scroller())
+      await frames()
+      vi.advanceTimersByTime(500)
+      expect(onAnimationComplete).toHaveBeenCalledTimes(1)
+    })
+
     it('waits for the finger to lift before settling', () => {
       const onSnapPointChange = vi.fn()
       const onDragEnd = vi.fn()
