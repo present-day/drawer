@@ -40,7 +40,7 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          lines=$(grep -o 'random use failed: .*' nightly.log 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | sort -u | head -20 || true)
+          lines=$(grep -o 'random use failed: seed [0-9].*' nightly.log 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | sort -u | head -20 || true)
           {
             echo 'lines<<END_OF_LINES'
             echo "${lines:-No random session failed. The install, the build or a browser did.}"
