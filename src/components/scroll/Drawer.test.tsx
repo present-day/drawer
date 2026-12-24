@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import {
   createRef,
+  StrictMode,
   Suspense,
   startTransition,
   use,
@@ -942,6 +943,27 @@ describe('Drawer (scroll engine)', () => {
     act(() => settleAt(0))
     act(() => vi.advanceTimersByTime(1000))
     expect(document.querySelector('[data-scroll-drawer]')).toBeNull()
+    expect(document.activeElement).toBe(opener)
+    opener.remove()
+  })
+
+  it('keeps an autoFocus field focused when StrictMode mounts it open', async () => {
+    const opener = document.createElement('button')
+    document.body.appendChild(opener)
+    opener.focus()
+    const { unmount } = render(
+      <StrictMode>
+        <Drawer open ariaLabel="Sheet" snapPoints={[200, 420]}>
+          <Drawer.Content>
+            {/* biome-ignore lint/a11y/noAutofocus: the behavior under test */}
+            <input autoFocus aria-label="Query" />
+          </Drawer.Content>
+        </Drawer>
+      </StrictMode>,
+    )
+    act(() => vi.advanceTimersByTime(50))
+    expect(document.activeElement).toBe(screen.getByLabelText('Query'))
+    unmount()
     expect(document.activeElement).toBe(opener)
     opener.remove()
   })

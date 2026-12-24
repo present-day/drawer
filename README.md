@@ -320,6 +320,15 @@ Hiding the scrollbar removes a visible scroll affordance for mouse users, so pre
 | `focusOnOpen`         | `RefObject<HTMLElement \| null>`                  | -          | Focused once per open, after the opening slide settles |
 | `keyboardExpand`      | `boolean`                                         | `false`    | Rise to the top stop when the soft keyboard opens for a field in the sheet, and stay there |
 | `onSettledRectChange` | `(rect: DOMRect) => void`                         | -          | Rectangle of `Drawer.Content` once the sheet has stopped sliding, when its top edge has moved |
+| `onClose`             | `() => void`                                      | -          | Called whenever the drawer goes from open to closed, whoever closed it |
+| `handleOnly`          | `boolean`                                         | `false`    | Only `Drawer.Handle` starts a drag, for content with gestures of its own (a map, a canvas) |
+| `fadeFromIndex`       | `number`                                          | -          | Index of the stop, lowest first, at which the backdrop reaches full strength; it fades in from the stop below. By default it is full from the lowest stop up |
+| `snapToSequentialPoint` | `boolean`                                         | `false`    | A fast swipe moves one stop at a time instead of skipping stops |
+| `bottomInsetPx`       | `number`                                          | `0`        | Px the sheet is held off the bottom of the screen, for a tab bar or other fixed chrome it shouldn't cover |
+| `onDragStart`, `onDrag` | `(event, info: DragInfo) => void`                 | -          | A drag begins, and moves |
+| `onDragEnd`           | `(event, info: DragEndInfo) => void`              | -          | The sheet has settled after a drag; `info.targetSnapPoint` is where, `0` for closed |
+| `onAnimationStart`    | `(from: number, to: number) => void`              | -          | The sheet starts moving between two heights, in px |
+| `onAnimationComplete` | `(snapPoint: SnapPoint) => void`                  | -          | The sheet has come to rest at a stop |
 
 `modal={false}` renders no backdrop, scroll lock, or focus trap, and the page behind stays usable. `nested` is ignored by the v3 `Drawer`.
 
