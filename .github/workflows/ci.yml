@@ -28,6 +28,7 @@ jobs:
       - run: bun run test:coverage
       - run: bun run build
       - run: bun run test:size
+      - run: bun run test:package
 
   react-18:
     runs-on: ubuntu-latest
