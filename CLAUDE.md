@@ -53,3 +53,12 @@ The CLIs read `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL`
 environment. Defaults target DeepSeek; override for Kimi, OpenRouter, or a
 local Ollama endpoint without changing any prompts.
 <!-- llm-tools:v1:end -->
+
+## How to verify a change
+
+- Install: `bun install` (bun version is pinned in `package.json`).
+- Dev server: `bun run storybook` (http://localhost:6006).
+- Before saying a change is done, run `bun run verify` (biome, types, unit tests). A Stop
+  hook runs it for you when the tree has changes.
+- For a change to behavior in the browser, also run `bun run test:e2e`
+  (`bunx playwright install` once first).
