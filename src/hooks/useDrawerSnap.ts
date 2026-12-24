@@ -151,25 +151,214 @@ export function heightToSnapRawValue(
   return availableHeight > 0 ? h / availableHeight : 0.5
 }
 
+const MOVING = ['transform', 'translate', 'scale']
+
+/**
+ * Running animations under `el` that move or scale something. A transformed
+ * box counts toward its scroll container's `scrollHeight`, so an element that
+ * starts enlarged or slides in reads as overflow until its animation ends.
+ */
+function movingAnimations(el: HTMLElement): Animation[] {
+  if (typeof el.getAnimations !== 'function') return []
+  return el.getAnimations({ subtree: true }).filter((animation) => {
+    if (animation.playState !== 'running') return false
+    const effect = animation.effect
+    if (typeof KeyframeEffect === 'undefined') return false
+    if (!(effect instanceof KeyframeEffect)) return false
+    if (effect.getTiming().iterations === Infinity) return false
+    return effect
+      .getKeyframes()
+      .some((frame) => MOVING.some((property) => property in frame))
+  })
+}
+
+/** Told of the animations that kept `container`'s overflow out of a measurement. */
+export type MovingListener = (
+  animations: Animation[],
+  container: HTMLElement,
+) => void
+
+/**
+ * WebKit keeps the `scrollHeight` an animation stretched after it has ended,
+ * until the container is laid out again. Adding and removing an empty element
+ * is the lightest change found that makes it do so.
+ */
+function refreshScrollHeight(container: HTMLElement): void {
+  if (!container.isConnected) return
+  const probe = document.createElement('span')
+  container.appendChild(probe)
+  void container.offsetHeight
+  probe.remove()
+}
+
+/** A listener that calls `measure` once the animations it is told of have ended. */
+export function measureAfterMoving(measure: () => void): MovingListener {
+  let waiting = false
+  const moved = new Set<HTMLElement>()
+  return (animations, container) => {
+    moved.add(container)
+    if (waiting) return
+    waiting = true
+    void Promise.allSettled(animations.map((a) => a.finished)).then(() => {
+      waiting = false
+      for (const el of moved) refreshScrollHeight(el)
+      moved.clear()
+      measure()
+    })
+  }
+}
+
 /**
  * Max `scrollHeight - clientHeight` for an element and its descendants. Picks up
  * clipped scroll regions whose extra height does not change the content root’s
  * `contentRect` (common with `overflow: auto` on a child that is not
- * `[data-drawer-scroll]`).
+ * `[data-drawer-scroll]`). Overflow under a running move or scale animation is
+ * left out and the animations are passed to `onMoving`.
  */
-export function maxDescendantScrollOverflow(el: HTMLElement): number {
+export function maxDescendantScrollOverflow(
+  el: HTMLElement,
+  onMoving?: MovingListener,
+): number {
   let max = 0
   const stack: HTMLElement[] = [el]
   while (stack.length > 0) {
     const node = stack.pop()
     if (!node) continue
-    max = Math.max(max, node.scrollHeight - node.clientHeight)
+    const overflow = node.scrollHeight - node.clientHeight
+    if (overflow > max) {
+      const moving = movingAnimations(node)
+      if (moving.length > 0) onMoving?.(moving, node)
+      else max = overflow
+    }
     for (const ch of node.children) {
       if (ch instanceof HTMLElement) stack.push(ch)
     }
   }
   return Math.max(0, max)
 }
+
+const px = (value: string) => Number.parseFloat(value) || 0
+
+function hasAutoMargin(
+  style: CSSStyleDeclaration,
+  side: 'top' | 'bottom',
+): boolean {
+  return side === 'top'
+    ? style.marginTop === 'auto' || style.marginBlockStart === 'auto'
+    : style.marginBottom === 'auto' || style.marginBlockEnd === 'auto'
+}
+
+let autoMarginSelectors: {
+  at: number
+  top: string[]
+  bottom: string[]
+} | null = null
+
+/** Selectors of rules that set an `auto` block margin, for browsers without `computedStyleMap`. */
+function scanAutoMargins() {
+  const now = Date.now()
+  if (autoMarginSelectors && now - autoMarginSelectors.at < 1000)
+    return autoMarginSelectors
+  const found = { at: now, top: [] as string[], bottom: [] as string[] }
+  const visit = (rules: CSSRuleList) => {
+    for (const rule of rules) {
+      const style = (rule as CSSStyleRule).style
+      const selector = (rule as CSSStyleRule).selectorText
+      if (style && selector) {
+        if (hasAutoMargin(style, 'top')) found.top.push(selector)
+        if (hasAutoMargin(style, 'bottom')) found.bottom.push(selector)
+      }
+      const nested = (rule as CSSGroupingRule).cssRules
+      if (nested) visit(nested)
+    }
+  }
+  for (const sheet of document.styleSheets) {
+    try {
+      visit(sheet.cssRules)
+    } catch {
+      // A stylesheet from another origin can't be read.
+    }
+  }
+  autoMarginSelectors = found
+  return found
+}
+
+/**
+ * Whether a block margin is `auto`. Its used value is the free space it took
+ * up, which is the sheet's size, not the content's.
+ */
+function isAutoMargin(el: HTMLElement, side: 'top' | 'bottom'): boolean {
+  if (typeof el.computedStyleMap === 'function') {
+    return el.computedStyleMap().get(`margin-${side}`)?.toString() === 'auto'
+  }
+  const { marginTop, marginBottom, marginBlockStart, marginBlockEnd } = el.style
+  const inline =
+    side === 'top'
+      ? [marginTop, marginBlockStart]
+      : [marginBottom, marginBlockEnd]
+  if (inline.some(Boolean)) return inline.includes('auto')
+  return scanAutoMargins()[side].some((selector) => {
+    try {
+      return el.matches(selector)
+    } catch {
+      return false
+    }
+  })
+}
+
+function collapse(a: number, b: number): number {
+  return Math.max(a, b, 0) + Math.min(a, b, 0)
+}
+
+/**
+ * The space `root` lays out around and between its children: their block
+ * margins, its row gap, and its own block padding and borders.
+ */
+function spaceAround(root: HTMLElement): number {
+  const style = getComputedStyle(root)
+  let space =
+    px(style.paddingTop) +
+    px(style.paddingBottom) +
+    px(style.borderTopWidth) +
+    px(style.borderBottomWidth)
+  const flow: { top: number; bottom: number }[] = []
+  // Margins don't collapse in a flex or grid container, and can be `auto`.
+  const separate = /flex|grid/.test(style.display)
+  for (const child of root.children) {
+    if (!(child instanceof HTMLElement)) continue
+    const cs = getComputedStyle(child)
+    if (cs.display === 'none' || /absolute|fixed/.test(cs.position)) continue
+    const margin = (side: 'top' | 'bottom') => {
+      const used = px(side === 'top' ? cs.marginTop : cs.marginBottom)
+      return separate && used > 0 && isAutoMargin(child, side) ? 0 : used
+    }
+    flow.push({ top: margin('top'), bottom: margin('bottom') })
+  }
+  if (separate) {
+    for (const margin of flow) space += margin.top + margin.bottom
+    space += px(style.rowGap) * Math.max(0, flow.length - 1)
+    return space
+  }
+  flow.forEach((margin, index) => {
+    const before = flow[index - 1]
+    // The first and last margins stay inside only behind padding or a border.
+    if (before) space += collapse(before.bottom, margin.top)
+    else if (px(style.paddingTop) + px(style.borderTopWidth) > 0)
+      space += margin.top
+    if (
+      index === flow.length - 1 &&
+      px(style.paddingBottom) + px(style.borderBottomWidth) > 0
+    )
+      space += margin.bottom
+  })
+  return space
+}
+
+/** What a scroll region measured when it last overflowed. */
+const overflowed = new WeakMap<
+  HTMLElement,
+  { inner: number; reach: number; space: number; natural: number }
+>()
 
 /**
  * Intrinsic height for the `'auto'` snap point: sums each **direct** child’s
@@ -185,10 +374,17 @@ export function maxDescendantScrollOverflow(el: HTMLElement): number {
  * fill the panel, that value tracks the panel height and creates a feedback
  * loop where the measured height grows in lockstep with the animating panel —
  * the user-visible symptom is the drawer sliding upward pixel-by-pixel.
+ * The children's margins, the root's row gap and its own padding and borders
+ * are added; an `auto` margin counts as none. Overflow under a running move
+ * or scale animation is left out and reported through `onMoving`, so the
+ * caller can measure again when it ends.
  * Prefer `Drawer.Handle` and `Drawer.Scrollable` as direct children of
  * `Drawer.Content` when possible.
  */
-export function measureIntrinsicAutoHeight(root: HTMLElement): number {
+export function measureIntrinsicAutoHeight(
+  root: HTMLElement,
+  onMoving?: MovingListener,
+): number {
   let sum = 0
   let sawScrollRegion = false
   for (const child of root.children) {
@@ -204,18 +400,40 @@ export function measureIntrinsicAutoHeight(root: HTMLElement): number {
       // case sum the direct children's own offsetHeights so the measurement
       // reflects intrinsic content rather than the stretched container.
       const scrollOverflow = child.scrollHeight - child.clientHeight
+      let inner = 0
+      // Content can spill out of a child without changing the child's height.
+      let reach = 0
+      for (const grand of child.children) {
+        if (!(grand instanceof HTMLElement)) continue
+        inner += grand.offsetHeight
+        reach += grand.scrollHeight
+      }
+      const space = spaceAround(child)
       if (scrollOverflow > 0) {
         sum += child.scrollHeight
+        overflowed.set(child, {
+          inner,
+          reach,
+          space,
+          natural: child.scrollHeight,
+        })
       } else {
-        let inner = 0
-        for (const grand of child.children) {
-          if (grand instanceof HTMLElement) inner += grand.offsetHeight
-        }
-        sum += inner
+        // The children's heights leave out their margins and the region's
+        // padding, which `scrollHeight` had while it overflowed. Sized by the
+        // smaller number the region overflows again, and the sheet would
+        // step between the two for good.
+        const seen = overflowed.get(child)
+        sum +=
+          inner > 0 &&
+          seen?.inner === inner &&
+          seen.reach === reach &&
+          seen.space === space
+            ? seen.natural
+            : inner
       }
     } else {
       const withDescendantOverflow =
-        child.offsetHeight + maxDescendantScrollOverflow(child)
+        child.offsetHeight + maxDescendantScrollOverflow(child, onMoving)
       // Only use scrollHeight as a fallback when the layout collapsed the
       // child to 0 (flex item during the intro animation). Otherwise trust
       // `offsetHeight` so we don't inflate AUTO to the panel height for
@@ -228,7 +446,7 @@ export function measureIntrinsicAutoHeight(root: HTMLElement): number {
     }
   }
   if (sawScrollRegion || sum > 0) {
-    return Math.ceil(Math.max(0, sum))
+    return Math.ceil(Math.max(0, sum + spaceAround(root)))
   }
   // No scroll region / no direct children: overflow or text directly on the root
   return Math.ceil(Math.max(0, root.scrollHeight, root.offsetHeight))
@@ -239,18 +457,22 @@ function bindAutoMeasureObservers(
   onMeasure: (height: number) => void,
 ): () => void {
   let raf = 0
+  let stopped = false
 
   const runMeasure = () => {
-    onMeasure(measureIntrinsicAutoHeight(root))
+    onMeasure(measureIntrinsicAutoHeight(root, onMoving))
   }
 
   const schedule = () => {
+    if (stopped) return
     cancelAnimationFrame(raf)
     raf = requestAnimationFrame(() => {
       raf = 0
       runMeasure()
     })
   }
+
+  const onMoving = measureAfterMoving(schedule)
 
   const observed = new WeakSet<HTMLElement>()
   const observeIfNeeded = (el: HTMLElement, ro: ResizeObserver) => {
@@ -294,6 +516,7 @@ function bindAutoMeasureObservers(
   schedule()
 
   return () => {
+    stopped = true
     cancelAnimationFrame(raf)
     cancelAnimationFrame(moRaf)
     root.removeEventListener('load', schedule, true)

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { VELOCITY_THRESHOLD } from '../constants'
 import {
@@ -11,6 +11,145 @@ import {
 } from './useDrawerSnap'
 
 describe('measureIntrinsicAutoHeight', () => {
+  const block = (height: number, style = '') => {
+    const el = document.createElement('div')
+    el.style.cssText = style
+    Object.defineProperty(el, 'offsetHeight', {
+      configurable: true,
+      value: height,
+    })
+    return el
+  }
+
+  it('adds margins, the row gap, padding and borders of a flex column', () => {
+    const root = block(0, 'display:flex;row-gap:16px;padding:20px 0 24px')
+    root.style.borderTop = '2px solid'
+    root.append(
+      block(60),
+      block(60, 'margin:8px 0 12px'),
+      block(60, 'margin-top:30px'),
+    )
+    document.body.append(root)
+    expect(measureIntrinsicAutoHeight(root)).toBe(308)
+    root.remove()
+  })
+
+  it('counts an auto margin as none', () => {
+    const root = block(0, 'display:flex')
+    root.append(block(60), block(60, 'margin-top:auto'))
+    document.body.append(root)
+    expect(measureIntrinsicAutoHeight(root)).toBe(120)
+    root.remove()
+  })
+
+  it('collapses margins between blocks, and keeps edge margins only behind padding', () => {
+    const root = block(0, 'display:block')
+    root.append(block(60, 'margin:8px 0 12px'), block(60, 'margin:30px 0 5px'))
+    document.body.append(root)
+    expect(measureIntrinsicAutoHeight(root)).toBe(150)
+    root.style.padding = '1px 0'
+    expect(measureIntrinsicAutoHeight(root)).toBe(165)
+    root.remove()
+  })
+
+  it.each([
+    [-30, 20, 110],
+    [-30, -10, 90],
+    [20, -5, 135],
+  ])(
+    'collapses margins of %ipx and %ipx to a height of %i',
+    (below, above, height) => {
+      const root = block(0, 'display:block')
+      root.append(
+        block(60, `margin-bottom:${below}px`),
+        block(60, `margin-top:${above}px`),
+      )
+      document.body.append(root)
+      expect(measureIntrinsicAutoHeight(root)).toBe(height)
+      root.remove()
+    },
+  )
+
+  it('shrinks when a region that no longer overflows loses its padding', () => {
+    const root = block(0, 'display:flex')
+    const region = block(120, 'padding-bottom:50px')
+    region.setAttribute('data-drawer-scroll', '')
+    region.append(block(100))
+    root.append(region)
+    document.body.append(root)
+    let client = 120
+    Object.defineProperty(region, 'clientHeight', { get: () => client })
+    Object.defineProperty(region, 'scrollHeight', { value: 150 })
+    expect(measureIntrinsicAutoHeight(root)).toBe(150)
+    client = 150
+    expect(measureIntrinsicAutoHeight(root)).toBe(150)
+    region.style.paddingBottom = '0px'
+    expect(measureIntrinsicAutoHeight(root)).toBe(100)
+    root.remove()
+  })
+
+  it('shrinks when content spilling out of a fixed wrapper gets shorter', () => {
+    const root = block(0, 'display:flex')
+    const region = block(150)
+    region.setAttribute('data-drawer-scroll', '')
+    const wrapper = block(100)
+    region.append(wrapper)
+    root.append(region)
+    document.body.append(root)
+    let client = 150
+    let spill = 200
+    Object.defineProperty(region, 'clientHeight', { get: () => client })
+    Object.defineProperty(region, 'scrollHeight', { value: 200 })
+    Object.defineProperty(wrapper, 'scrollHeight', { get: () => spill })
+    expect(measureIntrinsicAutoHeight(root)).toBe(200)
+    client = 200
+    expect(measureIntrinsicAutoHeight(root)).toBe(200)
+    spill = 100
+    expect(measureIntrinsicAutoHeight(root)).toBe(100)
+    root.remove()
+  })
+
+  it('counts an inline margin that overrides an auto one from a stylesheet', () => {
+    const sheet = document.createElement('style')
+    sheet.textContent = '.pushed { margin-top: auto }'
+    document.head.append(sheet)
+    const root = block(0, 'display:flex')
+    const pushed = block(60, 'margin-top:24px')
+    pushed.className = 'pushed'
+    root.append(block(60), pushed)
+    document.body.append(root)
+    // Past the time the scan of the stylesheets is kept for.
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5000)
+    expect(measureIntrinsicAutoHeight(root)).toBe(144)
+    now.mockRestore()
+    root.remove()
+    sheet.remove()
+  })
+
+  it('skips children that are out of flow', () => {
+    const root = block(0, 'display:flex;row-gap:10px')
+    root.append(block(60), block(60), block(0, 'position:absolute;margin:40px'))
+    document.body.append(root)
+    expect(measureIntrinsicAutoHeight(root)).toBe(130)
+    root.remove()
+  })
+
+  it('keeps the height a scroll region had while it overflowed', () => {
+    const root = document.createElement('div')
+    const region = document.createElement('div')
+    region.setAttribute('data-drawer-scroll', '')
+    region.append(block(100))
+    let client = 80
+    Object.defineProperty(region, 'clientHeight', { get: () => client })
+    Object.defineProperty(region, 'scrollHeight', {
+      get: () => Math.max(client, 150),
+    })
+    root.append(region)
+    expect(measureIntrinsicAutoHeight(root)).toBe(150)
+    client = 150
+    expect(measureIntrinsicAutoHeight(root)).toBe(150)
+  })
+
   it('sums handle offsetHeights and scroll region scrollHeight (not layout height)', () => {
     const root = document.createElement('div')
     const handle = document.createElement('div')

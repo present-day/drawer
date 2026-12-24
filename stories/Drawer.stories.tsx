@@ -891,6 +891,116 @@ export const HeightChange: Story = {
   render: () => <HeightDemo />,
 }
 
+function PartsDemo() {
+  const field = useRef<HTMLInputElement>(null)
+  const [top, setTop] = useState<number | null>(null)
+  return (
+    <main className="mx-auto max-w-3xl pb-48 text-fg">
+      <h1 className="text-2xl font-bold tracking-tight">
+        Trigger, Close and focusOnOpen
+      </h1>
+      <p className="mt-2 text-sm text-muted">
+        The drawer keeps its own state. The field is focused once the sheet has
+        risen. Content rests{' '}
+        {top === null ? 'nowhere yet' : `${top}px from the top`}.
+      </p>
+      <Drawer
+        title="Search"
+        slots={demoSlots}
+        focusOnOpen={field}
+        onSettledRectChange={(rect) => setTop(Math.round(rect.top))}
+      >
+        <Drawer.Trigger className="mt-4 rounded-lg border border-line bg-surface px-3 py-1.5 text-sm">
+          Open search
+        </Drawer.Trigger>
+        <Drawer.Content>
+          <Drawer.Handle />
+          <div className="flex flex-col gap-3 px-4 pb-6">
+            <input
+              ref={field}
+              type="search"
+              aria-label="Search"
+              placeholder="Search"
+              className="rounded-lg border border-line bg-surface px-3 py-2 text-base"
+            />
+            <Drawer.Close className="self-end rounded-lg border border-line px-3 py-1.5 text-sm">
+              Done
+            </Drawer.Close>
+          </div>
+        </Drawer.Content>
+      </Drawer>
+    </main>
+  )
+}
+
+export const TriggerCloseAndFocus: Story = {
+  name: 'Trigger, Close and focusOnOpen',
+  render: () => <PartsDemo />,
+}
+
+function KeyboardExpandDemo() {
+  const { lines, push } = useEventLog()
+  const { open, setOpen, onOpenChange } = useDemoOpen(push)
+  return (
+    <DemoPage
+      title="keyboardExpand"
+      description="On a phone, tap the search field: the sheet rises to the top and stays there after the keyboard closes."
+      onOpen={() => setOpen(true)}
+      log={lines}
+    >
+      <Drawer
+        open={open}
+        onOpenChange={onOpenChange}
+        title="Search"
+        slots={demoSlots}
+        snapPoints={[0.45, 0.7]}
+        keyboardExpand
+      >
+        <SearchWithListContent kind="snaps" />
+      </Drawer>
+    </DemoPage>
+  )
+}
+
+export const KeyboardExpand: Story = {
+  name: 'keyboardExpand (phone)',
+  render: () => <KeyboardExpandDemo />,
+}
+
+function SpacingDemo() {
+  const { lines, push } = useEventLog()
+  const { open, setOpen, onOpenChange } = useDemoOpen(push)
+  return (
+    <DemoPage
+      title="AUTO counts margins, gaps and padding"
+      description="The sheet ends at the content's bottom padding, with no gap below and no clipped row."
+      onOpen={() => setOpen(true)}
+      log={lines}
+    >
+      <Drawer
+        open={open}
+        onOpenChange={onOpenChange}
+        title="Spacing"
+        slots={demoSlots}
+      >
+        <Drawer.Content className="gap-4 px-4 pt-2 pb-8">
+          <Drawer.Handle />
+          <div className="rounded-lg border border-line p-3">Row one</div>
+          <div className="my-6 rounded-lg border border-line p-3">
+            Row two, with a margin above and below
+          </div>
+          <div className="rounded-lg border border-line p-3">Row three</div>
+        </Drawer.Content>
+      </Drawer>
+    </DemoPage>
+  )
+}
+
+export const AutoWithSpacing: Story = {
+  name: 'AUTO — margins, gaps and padding',
+  render: () => <SpacingDemo />,
+}
+
 type FooterPlacement = 'sibling' | 'sticky'
 type LoopSnaps = 'auto' | 'full' | 'half-full'
 

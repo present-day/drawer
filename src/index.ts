@@ -32,10 +32,13 @@ export {
 } from './legacy'
 export {
   Drawer,
+  type DrawerButtonProps,
+  DrawerClose,
   DrawerContent,
   type DrawerContentProps,
   DrawerScrollable,
   type DrawerScrollableProps,
+  DrawerTrigger,
 } from './scroll'
 export type {
   DragEndInfo,

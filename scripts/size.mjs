@@ -8,12 +8,12 @@ import { build } from 'esbuild'
 const BUDGETS = [
   {
     code: "import { Drawer } from './dist/index.mjs'; console.log(Drawer)",
-    js: 23491,
+    js: 25967,
     css: 307,
   },
   {
     code: "import { LegacyDrawer } from './dist/legacy.mjs'; console.log(LegacyDrawer)",
-    js: 15641,
+    js: 16644,
     css: 307,
   },
 ]
