@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { finger, random, randomSeeds } from './helpers'
+import { atRest, finding, finger, random, randomSeeds } from './helpers'
 
 const QUERIES = [
   '',
@@ -98,87 +98,86 @@ for (const seed of randomSeeds()) {
     const touch = project.name === 'touch'
     const log: string[] = []
     let expected: boolean | null = null
-    await page.goto(`/?${query}`)
+    const found = await finding(async () => {
+      await page.goto(`/?${query}`)
 
-    const steps = 4 + below(6)
-    for (let step = 0; step < steps; step++) {
-      const { dialogs, height, width } = await read(page)
-      const top = dialogs[dialogs.length - 1]?.top
-      const kind = top === undefined ? 0 : below(10)
-      if (top === undefined || kind === 0) {
-        log.push('Open')
-        await press(page, 'Open')
-        // While a swipe is still dismissing it the app has it as open, so
-        // Open changes nothing and the swipe may yet close it.
-        if (top === undefined || expected !== null) expected = true
-      } else if (kind === 1) {
-        log.push('Close')
-        await press(page, 'Close from page')
-        expected = false
-      } else if (kind === 2) {
-        const open = !dialogs.some(({ name }) => name === 'Songs')
-        const gaps = Array.from({ length: 2 + below(6) }, () =>
-          pick([0, 8, 20, 40, 80, 150, 250, 400]),
-        )
-        log.push(`${open ? 'Open' : 'Close'} and back every ${gaps.join('/')}`)
-        await toggle(page, open, gaps)
-        expected = open === (gaps.length % 2 === 1)
-      } else if (kind === 3 && query.includes('stack')) {
-        log.push('Open second')
-        await press(page, 'Open second')
-      } else if (kind === 4 && !touch) {
-        log.push('Escape')
-        await page.keyboard.press('Escape')
-        expected = null
-      } else if (kind === 5 && !touch) {
-        const by = pick([-600, -200, 200, 600])
-        log.push(`wheel ${by}`)
-        await page.mouse.move(width / 2, Math.min(height - 20, top + 40))
-        await page.mouse.wheel(0, by)
-        expected = null
-      } else if (kind === 6 && !touch) {
-        log.push('click outside')
-        await page.mouse.click(width - 80, 60)
-        expected = null
-      } else {
-        const by = pick([-400, -150, -60, 60, 150, 400])
-        const moves = 1 + below(8)
-        const closes = below(4) === 0
-        const from = {
-          x: width / 2,
-          y: Math.min(height - 15, Math.max(5, top + 20)),
-        }
-        const to = {
-          x: from.x,
-          y: Math.min(height - 2, Math.max(2, from.y + by)),
-        }
-        log.push(`drag ${by} in ${moves}${closes ? ', Close held' : ''}`)
-        expected = closes ? false : null
-        if (touch) {
-          const touching = await finger(page)
-          await touching.down(from)
-          await touching.move(to, moves)
-          if (closes) await press(page, 'Close from page')
-          await touching.up()
+      const steps = 4 + below(6)
+      for (let step = 0; step < steps; step++) {
+        const { dialogs, height, width } = await read(page)
+        const top = dialogs[dialogs.length - 1]?.top
+        const kind = top === undefined ? 0 : below(10)
+        if (top === undefined || kind === 0) {
+          log.push('Open')
+          await press(page, 'Open')
+          // While a swipe is still dismissing it the app has it as open, so
+          // Open changes nothing and the swipe may yet close it.
+          if (top === undefined || expected !== null) expected = true
+        } else if (kind === 1) {
+          log.push('Close')
+          await press(page, 'Close from page')
+          expected = false
+        } else if (kind === 2) {
+          const open = !dialogs.some(({ name }) => name === 'Songs')
+          const gaps = Array.from({ length: 2 + below(6) }, () =>
+            pick([0, 8, 20, 40, 80, 150, 250, 400]),
+          )
+          log.push(
+            `${open ? 'Open' : 'Close'} and back every ${gaps.join('/')}`,
+          )
+          await toggle(page, open, gaps)
+          expected = open === (gaps.length % 2 === 1)
+        } else if (kind === 3 && query.includes('stack')) {
+          log.push('Open second')
+          await press(page, 'Open second')
+        } else if (kind === 4 && !touch) {
+          log.push('Escape')
+          await page.keyboard.press('Escape')
+          expected = null
+        } else if (kind === 5 && !touch) {
+          const by = pick([-600, -200, 200, 600])
+          log.push(`wheel ${by}`)
+          await page.mouse.move(width / 2, Math.min(height - 20, top + 40))
+          await page.mouse.wheel(0, by)
+          expected = null
+        } else if (kind === 6 && !touch) {
+          log.push('click outside')
+          await page.mouse.click(width - 80, 60)
+          expected = null
         } else {
-          await page.mouse.move(from.x, from.y)
-          await page.mouse.down()
-          await page.mouse.move(to.x, to.y, { steps: moves })
-          if (closes) await press(page, 'Close from page')
-          await page.mouse.up()
+          const by = pick([-400, -150, -60, 60, 150, 400])
+          const moves = 1 + below(8)
+          const closes = below(4) === 0
+          const from = {
+            x: width / 2,
+            y: Math.min(height - 15, Math.max(5, top + 20)),
+          }
+          const to = {
+            x: from.x,
+            y: Math.min(height - 2, Math.max(2, from.y + by)),
+          }
+          log.push(`drag ${by} in ${moves}${closes ? ', Close held' : ''}`)
+          expected = closes ? false : null
+          if (touch) {
+            const touching = await finger(page)
+            await touching.down(from)
+            await touching.move(to, moves)
+            if (closes) await press(page, 'Close from page')
+            await touching.up()
+          } else {
+            await page.mouse.move(from.x, from.y)
+            await page.mouse.down()
+            await page.mouse.move(to.x, to.y, { steps: moves })
+            if (closes) await press(page, 'Close from page')
+            await page.mouse.up()
+          }
         }
+        const gap = pick([0, 20, 60, 120, 250, 600])
+        log.push(`${gap}ms`)
+        await page.waitForTimeout(gap)
       }
-      const gap = pick([0, 20, 60, 120, 250, 600])
-      log.push(`${gap}ms`)
-      await page.waitForTimeout(gap)
-    }
 
-    let found: string | null = null
-    for (let calm = 0, reads = 0; calm < 5 && reads < 30; reads++) {
-      await page.waitForTimeout(150)
-      found = wrong(await read(page), query, expected)
-      calm = found ? 0 : calm + 1
-    }
+      return atRest(page, async () => wrong(await read(page), query, expected))
+    })
     expect(
       found,
       `random use failed: seed ${seed} in ${project.name} (?${query}) ended ${found}: ${log.join(', ')}`,

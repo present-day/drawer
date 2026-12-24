@@ -40,9 +40,10 @@ jobs:
         if: failure()
         shell: bash
         run: |
+          lines=$(grep -o 'random use failed: .*' nightly.log 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | sort -u | head -20 || true)
           {
             echo 'lines<<END_OF_LINES'
-            grep -o 'random use failed: .*' nightly.log | sed 's/\x1b\[[0-9;]*m//g' | sort -u | head -20
+            echo "${lines:-No random session failed. The install, the build or a browser did.}"
             echo END_OF_LINES
           } >> "$GITHUB_OUTPUT"
 
