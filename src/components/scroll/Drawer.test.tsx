@@ -7,6 +7,7 @@ import {
   use,
   useRef,
   useState,
+  version,
 } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useDrawerKeyboardSnapMobile } from '../../hooks/useDrawerKeyboardSnapMobile'
@@ -84,6 +85,8 @@ function markers() {
     ...document.querySelectorAll<HTMLElement>('[data-scroll-drawer-marker]'),
   ].map((m) => m.style.getPropertyValue('--scroll-drawer-snap'))
 }
+
+const react19 = Number.parseInt(version, 10) >= 19
 
 const never = new Promise<never>(() => {})
 function Wait(): null {
@@ -875,51 +878,57 @@ describe('Drawer (scroll engine)', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
-  it('keeps reading the committed props while a transition is suspended', async () => {
-    const onOpenChange = vi.fn()
-    const tree = (pending: boolean) => (
-      <Suspense fallback={null}>
-        <Drawer
-          open
-          onOpenChange={onOpenChange}
-          dismissible={!pending}
-          ariaLabel="Sheet"
-          snapPoints={[200, 420]}
-        >
-          <Drawer.Content>{pending && <Wait />}</Drawer.Content>
-        </Drawer>
-      </Suspense>
-    )
-    const { rerender } = render(tree(false))
-    await act(async () => {
-      startTransition(() => rerender(tree(true)))
-    })
-    expect(screen.getByRole('dialog')).toBeInTheDocument()
-    const spacer = document.querySelector('[data-scroll-drawer-spacer]')
-    if (!spacer) throw new Error('spacer missing')
-    fireEvent.click(spacer)
-    expect(onOpenChange).toHaveBeenCalledWith(false)
-  })
+  it.skipIf(!react19)(
+    'keeps reading the committed props while a transition is suspended',
+    async () => {
+      const onOpenChange = vi.fn()
+      const tree = (pending: boolean) => (
+        <Suspense fallback={null}>
+          <Drawer
+            open
+            onOpenChange={onOpenChange}
+            dismissible={!pending}
+            ariaLabel="Sheet"
+            snapPoints={[200, 420]}
+          >
+            <Drawer.Content>{pending && <Wait />}</Drawer.Content>
+          </Drawer>
+        </Suspense>
+      )
+      const { rerender } = render(tree(false))
+      await act(async () => {
+        startTransition(() => rerender(tree(true)))
+      })
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+      const spacer = document.querySelector('[data-scroll-drawer-spacer]')
+      if (!spacer) throw new Error('spacer missing')
+      fireEvent.click(spacer)
+      expect(onOpenChange).toHaveBeenCalledWith(false)
+    },
+  )
 
-  it('brings a swiped-down sheet back while a close is suspended', async () => {
-    const tree = (pending: boolean) => (
-      <Suspense fallback={null}>
-        <Drawer open={!pending} ariaLabel="Sheet" snapPoints={[200, 420]}>
-          <Drawer.Content>{pending && <Wait />}</Drawer.Content>
-        </Drawer>
-      </Suspense>
-    )
-    const { rerender } = render(tree(false))
-    settleAt(420)
-    await act(async () => {
-      startTransition(() => rerender(tree(true)))
-    })
-    scrollTo.mockClear()
-    settleAt(0)
-    expect(scrollTo).toHaveBeenLastCalledWith(
-      expect.objectContaining({ top: 200 }),
-    )
-  })
+  it.skipIf(!react19)(
+    'brings a swiped-down sheet back while a close is suspended',
+    async () => {
+      const tree = (pending: boolean) => (
+        <Suspense fallback={null}>
+          <Drawer open={!pending} ariaLabel="Sheet" snapPoints={[200, 420]}>
+            <Drawer.Content>{pending && <Wait />}</Drawer.Content>
+          </Drawer>
+        </Suspense>
+      )
+      const { rerender } = render(tree(false))
+      settleAt(420)
+      await act(async () => {
+        startTransition(() => rerender(tree(true)))
+      })
+      scrollTo.mockClear()
+      settleAt(0)
+      expect(scrollTo).toHaveBeenLastCalledWith(
+        expect.objectContaining({ top: 200 }),
+      )
+    },
+  )
 
   it('keeps an autoFocus field focused and returns focus to the opener', async () => {
     const opener = document.createElement('button')

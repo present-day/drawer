@@ -26,6 +26,7 @@
     "format": "biome check --write .",
     "type-check": "tsc --noEmit && tsc --noEmit -p e2e && tsc --noEmit -p demo/kit/e2e",
     "test": "vitest run",
+    "test:strict": "REACT_STRICT=1 vitest run",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
     "test:paint:ios": "bun scripts/paint-check/ios.ts",

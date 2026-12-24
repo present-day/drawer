@@ -29,6 +29,30 @@ jobs:
       - run: bun run build
       - run: bun run test:size
 
+  react-18:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          # Match `packageManager` so the lockfile format agrees with local installs.
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      # The oldest React the peer range allows. The other jobs run the newest.
+      - run: bun add --dev --exact react@18.3.1 react-dom@18.3.1
+      - run: bun run test
+
+  strict-mode:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          # Match `packageManager` so the lockfile format agrees with local installs.
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run test:strict
+
   browsers:
     runs-on: ubuntu-latest
     container:
