@@ -765,7 +765,22 @@ const DrawerRoot = forwardRef<DrawerRef, DrawerProps>(
             latest.current.onAnimationStart?.(from, s.heights[index] ?? 0)
           }
           aimRef.current = index
-          // Instant, so a scroll still heading elsewhere can't carry it off.
+          if (aim !== null) {
+            // The compositor may already have carried the sheet away on the
+            // scroll this interrupts; scrollTop only shows that a frame or two
+            // later. Until then it counts as entering, so `settle` sends it
+            // back if it did move.
+            enteringRef.current = index
+            scrollToTop(el, target, true)
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() => {
+                if (enteringRef.current === index && aimRef.current === index) {
+                  settleRef.current?.()
+                }
+              }),
+            )
+            return
+          }
           // Moving fires scrollend, which settles it; only a scroll that
           // doesn't move needs settling here, or it completes twice.
           const moves = el.scrollTop !== target

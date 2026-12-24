@@ -224,6 +224,30 @@ test.describe('interrupting', () => {
     expect(await covered(page)).toBeCloseTo(0.6, 1)
   })
 
+  test('reopening before the page has seen the close scroll lands on its stop', async ({
+    page,
+  }) => {
+    await open(page, 'snaps&long')
+    await page.evaluate(async () => {
+      const named = (name: string) =>
+        [...document.querySelectorAll('button')].find(
+          (el) => el.textContent === name,
+        )
+      const frame = () => new Promise(requestAnimationFrame)
+      named('Close from page')?.click()
+      await frame()
+      await new Promise((resolve) => setTimeout(resolve))
+      // The scroll is with the browser now, which runs it on while the page
+      // is too busy to hear of it.
+      const until = performance.now() + 120
+      while (performance.now() < until);
+      named('Open')?.click()
+    })
+    await page.waitForTimeout(500)
+    await settled(sheet(page))
+    expect(await covered(page)).toBeCloseTo(0.6, 1)
+  })
+
   test('grabbing it on the way up takes it over', async ({ page }) => {
     await page.goto('/?snaps&long')
     await click(button(page, 'Open'))
