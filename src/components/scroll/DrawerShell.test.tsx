@@ -8,6 +8,8 @@ import type {
   ViewportInfo,
 } from '../../types'
 
+const react19 = Number.parseInt(React.version, 10) >= 19
+
 const engine = vi.hoisted(() => ({
   props: null as DrawerEngineProps | null,
   snapTo: null as unknown as ReturnType<typeof vi.fn>,
@@ -225,19 +227,22 @@ describe('Drawer.Trigger and Drawer.Close', () => {
     expect(child.current).toBe(done)
     expect(control.current).toBe(done)
     unmount()
-    expect(undo).toHaveBeenCalled()
+    if (react19) expect(undo).toHaveBeenCalled()
     expect(control.current).toBeNull()
   })
 
-  it('call the committed onOpenChange, not one from a discarded render', () => {
-    const committed = vi.fn()
-    const discarded = vi.fn()
-    render(<Suspending committed={committed} discarded={discarded} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Open' }))
-    expect(committed).toHaveBeenCalledWith(true)
-    expect(discarded).not.toHaveBeenCalled()
-  })
+  it.skipIf(!react19)(
+    'call the committed onOpenChange, not one from a discarded render',
+    () => {
+      const committed = vi.fn()
+      const discarded = vi.fn()
+      render(<Suspending committed={committed} discarded={discarded} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Open' }))
+      expect(committed).toHaveBeenCalledWith(true)
+      expect(discarded).not.toHaveBeenCalled()
+    },
+  )
 
   it('throw outside a Drawer', () => {
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
