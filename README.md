@@ -326,7 +326,7 @@ Hiding the scrollbar removes a visible scroll affordance for mouse users, so pre
 | `snapToSequentialPoint` | `boolean`                                         | `false`    | A fast swipe moves one stop at a time instead of skipping stops |
 | `bottomInsetPx`       | `number`                                          | `0`        | Px the sheet is held off the bottom of the screen, for a tab bar or other fixed chrome it shouldn't cover |
 | `onDragStart`, `onDrag` | `(event, info: DragInfo) => void`                 | -          | A drag begins, and moves |
-| `onDragEnd`           | `(event, info: DragEndInfo) => void`              | -          | A drag is released; `info.targetSnapPoint` is where the sheet is heading, `0` for closed |
+| `onDragEnd`           | `(event, info: DragEndInfo) => void`              | -          | The sheet has settled after a drag; `info.targetSnapPoint` is where, `0` for closed |
 | `onAnimationStart`    | `(from: number, to: number) => void`              | -          | The sheet starts moving between two heights, in px |
 | `onAnimationComplete` | `(snapPoint: SnapPoint) => void`                  | -          | The sheet has come to rest at a stop |
 

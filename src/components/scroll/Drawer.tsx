@@ -1910,7 +1910,7 @@ export const DrawerEngine = forwardRef<DrawerRef, DrawerEngineProps>(
       }
       const { leave } = openLayer(layer)
       layerRef.current = layer
-      if (heldFocusRef.current) {
+      if (heldFocusRef.current?.isConnected) {
         heldFocusRef.current.focus({ preventScroll: true })
       } else if (layer.modal && !sheet.contains(document.activeElement)) {
         // Focusing a snap area makes Chrome snap to it, skipping the open snap.
