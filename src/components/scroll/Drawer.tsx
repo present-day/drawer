@@ -817,12 +817,27 @@ export const DrawerEngine = forwardRef<DrawerRef, DrawerEngineProps>(
             latest.current.onAnimationStart?.(from, s.heights[index] ?? 0)
           }
           aimRef.current = index
-          // Instant, so a scroll still heading elsewhere can't carry it off.
           // Moving fires scrollend, which settles it; only a scroll that
           // doesn't move needs settling here, or it completes twice.
           const moves = el.scrollTop !== target
+          if (aim !== null) enteringRef.current = index
           scrollToTop(el, target, true)
-          if (!moves) settleRef.current?.()
+          if (moves) return
+          if (aim !== null) {
+            // The compositor may already have carried the sheet away on the
+            // scroll this interrupts; scrollTop only shows that a frame or two
+            // later. Until then it counts as entering, so `settle` sends it
+            // back if it did move.
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() => {
+                if (enteringRef.current === index && aimRef.current === index) {
+                  settleRef.current?.()
+                }
+              }),
+            )
+            return
+          }
+          settleRef.current?.()
           return
         }
         // A stop move still unsettled is retargeted, not started again.
@@ -945,15 +960,18 @@ export const DrawerEngine = forwardRef<DrawerRef, DrawerEngineProps>(
           return
         }
       }
+      // The scroll it interrupted can end after the close began; the aim has
+      // to stay on closed, or a reopen takes the sheet to be in place.
+      if (closingRef.current) {
+        movingRef.current = false
+        if (el.scrollTop <= EDGE_PX) setMounted(false)
+        return
+      }
       const aimed = aimRef.current
       enteringRef.current = null
       aimRef.current = null
       movingRef.current = false
       const p = latest.current
-      if (closingRef.current) {
-        if (el.scrollTop <= EDGE_PX) setMounted(false)
-        return
-      }
       // Still laid out to scroll in, a pinned sheet can be swiped below its
       // lowest stop; it has nowhere lower to rest.
       const lowest = positionsOf(s)[0] ?? 0
@@ -999,6 +1017,11 @@ export const DrawerEngine = forwardRef<DrawerRef, DrawerEngineProps>(
       const emptyStop = (positionsOf(s)[0] ?? 0) <= EDGE_PX
       if ((p.dismissible ?? true) && el.scrollTop <= EDGE_PX && !emptyStop) {
         if (!armedRef.current) return
+        // The end of the close a reopen interrupted, not a swipe.
+        if (aimed !== null && aimed >= 0 && !session) {
+          scrollToIndex(aimed)
+          return
+        }
         // With the soft keyboard up nothing snaps, so a key can still get here.
         if (el.hasAttribute('data-scroll-drawer-key-scroll')) {
           scrollToIndex(0)
