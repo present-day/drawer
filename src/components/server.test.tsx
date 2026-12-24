@@ -16,7 +16,7 @@ describe('server rendering', () => {
       vi.stubGlobal('window', undefined)
       const { Drawer } =
         name === 'Drawer'
-          ? await import('./scroll/Drawer')
+          ? await import('./scroll/DrawerShell')
           : await import('./Drawer')
       renderToString(
         <Drawer open ariaLabel="Sheet">
