@@ -1,0 +1,26 @@
+{
+  "extraKnownMarketplaces": {
+    "present-day": {
+      "source": {
+        "source": "github",
+        "repo": "present-day/claude-plugin"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "present-day@present-day": true
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PROJECT_DIR}/.claude/hooks/verify-on-stop.sh\"",
+            "timeout": 600
+          }
+        ]
+      }
+    ]
+  }
+}
