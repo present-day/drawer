@@ -1493,15 +1493,19 @@ export const DrawerEngine = forwardRef<DrawerRef, DrawerEngineProps>(
         // another was closed under a finger, leaving it off screen, or run it
         // and send no scrollend. Ask again, and settle it once it has landed.
         let checks = 0
-        let landed = false
+        let landedAt: number | null = null
         const check = () => {
-          if (enteringRef.current !== index || aimRef.current !== index) return
-          if (landed) {
+          const heading = enteringRef.current
+          const s = stopsRef.current
+          if (heading === null || aimRef.current !== heading || !s) return
+          const goal = physicalTop(positionsOf(s)[heading] ?? 0)
+          const there = Math.abs(el.scrollTop - goal) <= EDGE_PX
+          if (there && landedAt === goal) {
             settle()
             return
           }
-          if (el.scrollTop === before) scrollToTop(el, lifted)
-          else landed = Math.abs(el.scrollTop - lifted) <= EDGE_PX
+          landedAt = there ? goal : null
+          if (el.scrollTop === before) scrollToTop(el, goal)
           checks += 1
           if (checks < ENTRY_CHECKS) watch()
         }

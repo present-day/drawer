@@ -1601,6 +1601,23 @@ describe('Drawer (scroll engine)', () => {
       expect(ref.current?.getActiveSnapPoint()).toBe(420)
     })
 
+    it.each([
+      ['its stop moves', [200, 500], 500],
+      ['a stop is inserted below it', [200, 300, 420], 420],
+    ])('asks again for the current target when %s', async (_, stops, top) => {
+      const ref = createRef<DrawerRef>()
+      scrollTo.mockImplementation(() => {})
+      const { rerender } = render(tree([200, 420], {}, ref))
+      await frame()
+      rerender(tree(stops, {}, ref))
+      scrollTo.mockClear()
+      act(() => vi.advanceTimersByTime(200))
+      expect(scrollTo).toHaveBeenCalledExactlyOnceWith({
+        top,
+        behavior: 'smooth',
+      })
+    })
+
     it('settles an opening once when the browser does send scrollend', async () => {
       const ref = createRef<DrawerRef>()
       const onAnimationComplete = vi.fn()
