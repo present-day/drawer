@@ -61,6 +61,8 @@ const subscribeNever = () => () => {}
 const DEFAULT_SNAP_POINTS: readonly SnapPoint[] = ['auto']
 const SETTLE_FALLBACK_MS = 120
 const CLOSE_FALLBACK_MS = 700
+const ENTRY_CHECK_MS = 200
+const ENTRY_CHECKS = 20
 /** Covers the gap between a key press and the scroll it starts. */
 const KEY_SCROLL_HOLD_MS = 500
 const CONTROL_SELECTOR = 'button, a'
@@ -414,6 +416,8 @@ export const DrawerEngine = forwardRef<DrawerRef, DrawerEngineProps>(
     const entryRef = useRef<{
       frame: number
       fade: Animation | null
+      /** Looks again for an opening scroll that never started. */
+      check: ReturnType<typeof setTimeout> | undefined
     } | null>(null)
     /**
      * A pinned sheet scrolling in. WebKit doesn't paint an image that loads
@@ -1483,9 +1487,36 @@ export const DrawerEngine = forwardRef<DrawerRef, DrawerEngineProps>(
           lifted > EDGE_PX
         ) {
           settle()
+          return
         }
+        // Chrome can drop the opening scroll of a sheet that opens just after
+        // another was closed under a finger, leaving it off screen, or run it
+        // and send no scrollend. Ask again, and settle it once it has landed.
+        let checks = 0
+        let landedAt: number | null = null
+        const check = () => {
+          const heading = enteringRef.current
+          const s = stopsRef.current
+          if (heading === null || aimRef.current !== heading || !s) return
+          const goal = physicalTop(positionsOf(s)[heading] ?? 0)
+          const there = Math.abs(el.scrollTop - goal) <= EDGE_PX
+          if (there && landedAt === goal) {
+            settle()
+            return
+          }
+          landedAt = there ? goal : null
+          if (el.scrollTop === before) scrollToTop(el, goal)
+          checks += 1
+          if (checks < ENTRY_CHECKS) watch()
+        }
+        const watch = () => {
+          if (entryRef.current) {
+            entryRef.current.check = setTimeout(check, ENTRY_CHECK_MS)
+          }
+        }
+        watch()
       })
-      entryRef.current = { frame, fade }
+      entryRef.current = { frame, fade, check: undefined }
     }, [
       stops,
       settle,
@@ -1509,6 +1540,7 @@ export const DrawerEngine = forwardRef<DrawerRef, DrawerEngineProps>(
         entryRef.current = null
         if (!entry) return
         cancelAnimationFrame(entry.frame)
+        clearTimeout(entry.check)
         entry.fade?.cancel()
       }
     }, [mounted])
