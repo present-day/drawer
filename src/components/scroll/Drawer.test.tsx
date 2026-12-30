@@ -1587,6 +1587,41 @@ describe('Drawer (scroll engine)', () => {
       expect(ref.current?.getActiveSnapPoint()).toBe(500)
     })
 
+    it('asks again for an opening scroll the browser dropped, and settles it without a scrollend', async () => {
+      const ref = createRef<DrawerRef>()
+      const onSnapPointChange = vi.fn()
+      scrollTo.mockImplementationOnce(() => {})
+      render(tree([200, 420], { onSnapPointChange }, ref))
+      await frame()
+      expect(scroller().scrollTop).toBe(0)
+      act(() => vi.advanceTimersByTime(200))
+      expect(scroller().scrollTop).toBe(420)
+      act(() => vi.advanceTimersByTime(400))
+      expect(onSnapPointChange).toHaveBeenCalledExactlyOnceWith(420, 1)
+      expect(ref.current?.getActiveSnapPoint()).toBe(420)
+    })
+
+    it('settles an opening once when the browser does send scrollend', async () => {
+      const ref = createRef<DrawerRef>()
+      const onAnimationComplete = vi.fn()
+      render(tree([200, 420], { onAnimationComplete }, ref))
+      await frame()
+      settleAt(420)
+      act(() => vi.advanceTimersByTime(5000))
+      expect(onAnimationComplete).toHaveBeenCalledTimes(1)
+      expect(scrollTo).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not pull back an opening sheet that a finger took over', async () => {
+      const ref = createRef<DrawerRef>()
+      scrollTo.mockImplementationOnce(() => {})
+      render(tree([200, 420], {}, ref))
+      await frame()
+      fireEvent.touchStart(scroller(), { touches: [{ clientY: 500 }] })
+      act(() => vi.advanceTimersByTime(5000))
+      expect(scrollTo).toHaveBeenCalledTimes(1)
+    })
+
     it('resolves the target again when its stop no longer exists', async () => {
       const ref = createRef<DrawerRef>()
       const { rerender } = render(tree([200, 420], {}, ref))
@@ -1991,6 +2026,7 @@ describe('Drawer (scroll engine)', () => {
 
     it('finishes at the stop it was opening to', async () => {
       const ref = createRef<DrawerRef>()
+      inFlight()
       const onSnapPointChange = vi.fn()
       renderDrawer({ onSnapPointChange }, ref)
       await frame()
