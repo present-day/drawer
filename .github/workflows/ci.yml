@@ -55,11 +55,22 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run test:strict
 
+  playwright-version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: read
+        run: |
+          version=$(jq -er '.devDependencies["@playwright/test"]' package.json)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
   browsers:
+    needs: playwright-version
     runs-on: ubuntu-latest
     container:
-      # The same version as @playwright/test in package.json.
-      image: mcr.microsoft.com/playwright:v1.66.1-noble
+      image: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-noble
       options: --ipc=host
     env:
       # Firefox refuses to start when HOME belongs to another user.
@@ -73,9 +84,10 @@ jobs:
       - run: bun run test:e2e
 
   kit:
+    needs: playwright-version
     runs-on: ubuntu-latest
     container:
-      image: mcr.microsoft.com/playwright:v1.66.1-noble
+      image: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-noble
       options: --ipc=host
     env:
       HOME: /root
