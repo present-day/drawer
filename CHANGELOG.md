@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.3.2](https://github.com/present-day/drawer/compare/v3.3.1...v3.3.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* a drawer opened right after one closed under a finger no longer stays off screen ([#204](https://github.com/present-day/drawer/issues/204)) ([b0eb512](https://github.com/present-day/drawer/commit/b0eb512d0b7b24c43f81524c2af2439364978d0f))
+
 ## [3.3.1](https://github.com/present-day/drawer/compare/v3.3.0...v3.3.1) (2026-12-24)
 
 
