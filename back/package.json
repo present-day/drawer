@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "main": "../dist/back.js",
+  "module": "../dist/back.mjs",
+  "types": "../dist/back.d.ts"
+}

@@ -9,11 +9,13 @@
   "sideEffects": [
     "*.css",
     "./dist/index.js",
-    "./dist/legacy.js"
+    "./dist/legacy.js",
+    "./dist/back.js"
   ],
   "files": [
     "dist",
-    "legacy"
+    "legacy",
+    "back"
   ],
   "packageManager": "bun@1.3.13",
   "scripts": {
@@ -62,12 +64,16 @@
     "access": "public"
   },
   "peerDependencies": {
+    "@present-day/back-stack": ">=0.1.6",
     "motion": ">=10.0.0",
     "react": ">=18.0.0",
     "react-dom": ">=18.0.0",
     "tailwind-merge": "*"
   },
   "peerDependenciesMeta": {
+    "@present-day/back-stack": {
+      "optional": true
+    },
     "tailwind-merge": {
       "optional": true
     }
@@ -81,6 +87,7 @@
     "@axe-core/playwright": "4.14.1",
     "@biomejs/biome": "^2.4.12",
     "@playwright/test": "1.66.1",
+    "@present-day/back-stack": "0.1.6",
     "@storybook/addon-a11y": "^11.0.2",
     "@storybook/react-vite": "^11.0.2",
     "@tailwindcss/vite": "^4.3.3",

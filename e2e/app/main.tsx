@@ -1,4 +1,5 @@
 import { Drawer, type DrawerProps } from '@present-day/drawer'
+import { Drawer as BackDrawer } from '@present-day/drawer/back'
 import * as React from 'react'
 import { createRoot, hydrateRoot } from 'react-dom/client'
 import './style.css'
@@ -129,6 +130,32 @@ function Parts() {
   )
 }
 
+/** Drawers from `@present-day/drawer/back`, one inside the other's page. */
+function Back() {
+  const [second, setSecond] = React.useState(false)
+  return (
+    <div className="page">
+      <h1>Drawer</h1>
+      <BackDrawer title="Songs" dismissible={!params.has('pinned')}>
+        <BackDrawer.Trigger>Open</BackDrawer.Trigger>
+        <BackDrawer.Content className="panel">
+          <BackDrawer.Handle />
+          <button type="button" onClick={() => setSecond(true)}>
+            Open second
+          </button>
+          <BackDrawer.Close>Done</BackDrawer.Close>
+        </BackDrawer.Content>
+      </BackDrawer>
+      <BackDrawer open={second} onOpenChange={setSecond} title="Details" stack>
+        <BackDrawer.Content className="panel">
+          <BackDrawer.Handle />
+          <p>Details</p>
+        </BackDrawer.Content>
+      </BackDrawer>
+    </div>
+  )
+}
+
 function Demo() {
   const [open, setOpen] = React.useState(false)
   const [second, setSecond] = React.useState(false)
@@ -198,5 +225,12 @@ if (ssr) {
     onRecoverableError: (error) => console.error(error),
   })
 } else {
-  createRoot(root).render(params.has('parts') ? <Parts /> : <Demo />)
+  const page = params.has('back') ? (
+    <Back />
+  ) : params.has('parts') ? (
+    <Parts />
+  ) : (
+    <Demo />
+  )
+  createRoot(root).render(page)
 }

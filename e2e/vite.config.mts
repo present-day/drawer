@@ -7,7 +7,13 @@ export default defineConfig({
   root: from('./app'),
   // Test what gets published, not the source.
   resolve: {
-    alias: { '@present-day/drawer': from('../dist/index.mjs') },
+    alias: [
+      {
+        find: '@present-day/drawer/back',
+        replacement: from('../dist/back.mjs'),
+      },
+      { find: '@present-day/drawer', replacement: from('../dist/index.mjs') },
+    ],
   },
   build: {
     outDir: from('../node_modules/.e2e'),

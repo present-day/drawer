@@ -43,6 +43,24 @@ describe('package resolution', () => {
     })
   })
 
+  it('serves /back from a folder that ships and points at the back build', () => {
+    const stub = read('../back/package.json')
+    expect(pkg.files).toContain('back')
+    expect(stub).toMatchObject({
+      main: '../dist/back.js',
+      module: '../dist/back.mjs',
+      types: '../dist/back.d.ts',
+    })
+  })
+
+  it('asks for back-stack only as an optional peer', () => {
+    expect(pkg.dependencies).not.toHaveProperty('@present-day/back-stack')
+    expect(pkg.peerDependencies).toHaveProperty('@present-day/back-stack')
+    expect(pkg.peerDependenciesMeta['@present-day/back-stack'].optional).toBe(
+      true,
+    )
+  })
+
   // The CJS entries `require` the stylesheet, so they are listed. The ESM
   // entries must not be: Turbopack keeps everything a listed entry reaches,
   // which put about 35 KB of unused drawer code in an app's first load (#196).
@@ -52,6 +70,7 @@ describe('package resolution', () => {
       '*.css',
       './dist/index.js',
       './dist/legacy.js',
+      './dist/back.js',
     ])
   })
 })

@@ -270,6 +270,58 @@ for (const [kind, css] of [
   })
 }
 
+test.describe('@present-day/drawer/back', () => {
+  const sheets = (page: Page) => page.locator('[data-scroll-drawer-sheet]')
+
+  test('Back closes the drawer and stays on the page', async ({ page }) => {
+    await page.goto('/?back')
+    await button(page, 'Open').click()
+    await expect(sheets(page)).toHaveCount(1)
+    await page.goBack()
+    await expect(sheets(page)).toHaveCount(0)
+    expect(page.url()).toContain('?back')
+  })
+
+  test('Back closes the top drawer first, then the one under it', async ({
+    page,
+  }) => {
+    await page.goto('/?back')
+    await button(page, 'Open').click()
+    await button(page, 'Open second').click()
+    await expect(sheets(page)).toHaveCount(2)
+    await page.goBack()
+    await expect(sheets(page)).toHaveCount(1)
+    await expect(button(page, 'Open second')).toBeVisible()
+    await page.goBack()
+    await expect(sheets(page)).toHaveCount(0)
+    expect(page.url()).toContain('?back')
+  })
+
+  test('closing with its button leaves no dead Back step', async ({ page }) => {
+    await page.goto('/')
+    await page.goto('/?back')
+    await button(page, 'Open').click()
+    await expect(sheets(page)).toHaveCount(1)
+    await button(page, 'Done').click()
+    await expect(sheets(page)).toHaveCount(0)
+    await page.goBack()
+    await expect(page).not.toHaveURL(/\?back/)
+  })
+
+  test('Back keeps a drawer that cannot be dismissed', async ({ page }) => {
+    // A page to go back to, so a drawer with no history entry would leave.
+    await page.goto('/')
+    await page.goto('/?back&pinned')
+    await button(page, 'Open').click()
+    await expect(sheets(page)).toHaveCount(1)
+    // Not `page.goBack()`: the refused step never settles as a navigation.
+    await page.evaluate(() => history.back())
+    await page.waitForTimeout(300)
+    await expect(sheets(page)).toHaveCount(1)
+    expect(page.url()).toContain('?back')
+  })
+})
+
 test.describe('gesture', () => {
   test('a drag moves between stops', async ({ page }) => {
     await open(page, 'snaps&long')

@@ -3,7 +3,10 @@
   "compilerOptions": {
     "allowJs": false,
     "types": ["node", "vite/client"],
-    "paths": { "@present-day/drawer": ["../src/index.ts"] }
+    "paths": {
+      "@present-day/drawer": ["../src/index.ts"],
+      "@present-day/drawer/back": ["../src/back.ts"]
+    }
   },
   "include": ["."],
   "exclude": []

@@ -16,6 +16,11 @@ const BUDGETS = [
     js: 17541,
     css: 322,
   },
+  {
+    code: "import { Drawer } from './dist/back.mjs'; console.log(Drawer)",
+    js: 28384,
+    css: 322,
+  },
 ]
 
 let over = false
@@ -27,8 +32,24 @@ for (const { code, js, css = 0 } of BUDGETS) {
     write: false,
     format: 'esm',
     outdir: '/',
-    external: ['react', 'react-dom', 'motion', 'motion/*', 'tailwind-merge'],
+    external: [
+      'react',
+      'react-dom',
+      'motion',
+      'motion/*',
+      'tailwind-merge',
+      '@present-day/back-stack',
+    ],
   })
+  // Only `/back` may need the optional peer; anything else that reaches it
+  // breaks apps that haven't installed it.
+  if (
+    !code.includes('back.mjs') &&
+    outputFiles.some((file) => file.text.includes('@present-day/back-stack'))
+  ) {
+    over = true
+    console.log(`OVER  imports @present-day/back-stack: ${code}`)
+  }
   const size = (extension) =>
     outputFiles
       .filter((file) => file.path.endsWith(extension))
