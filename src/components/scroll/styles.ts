@@ -118,6 +118,7 @@ export function injectScrollDrawerStyles(): void {
   style.textContent = SCROLL_DRAWER_CSS
   document.head.appendChild(style)
   const layout = document.createElement('style')
+  layout.id = `${STYLE_ID}-layout`
   layout.textContent = DEFAULT_LAYOUT_CSS
   document.head.prepend(layout)
 }

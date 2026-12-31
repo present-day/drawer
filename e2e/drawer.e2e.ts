@@ -257,10 +257,12 @@ for (const [kind, css] of [
       .evaluate((el, rule) => {
         const style = document.createElement('style')
         style.textContent = rule
-        const packageSheets = document.head.querySelectorAll(
+        // Ahead of the stylesheet the build imports, which holds the bar's
+        // defaults; the styles the package injects name its layer before that.
+        const bundled = document.head.querySelectorAll(
           'link[rel="stylesheet"], style:not([id^="present-day"])',
         )
-        document.head.insertBefore(style, packageSheets[0] ?? null)
+        document.head.insertBefore(style, bundled[0] ?? null)
         const { width, height } = el.getBoundingClientRect()
         return { width, height }
       }, css)
