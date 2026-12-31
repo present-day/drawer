@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.4.0](https://github.com/present-day/drawer/compare/v3.3.3...v3.4.0) (2026-12-31)
+
+
+### Features
+
+* add @present-day/drawer/back, a Drawer that Back closes ([#209](https://github.com/present-day/drawer/issues/209)) ([571964f](https://github.com/present-day/drawer/commit/571964f5ed13e304bc88c17531b95f4a05d78b79))
+
 ## [3.3.3](https://github.com/present-day/drawer/compare/v3.3.2...v3.3.3) (2026-12-31)
 
 
