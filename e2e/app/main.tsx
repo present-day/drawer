@@ -43,6 +43,13 @@ const BLOCK = { flex: 'none', height: 60 }
 
 /** Content whose automatic height takes more than adding up its children. */
 function Sized({ kind }: { kind: string }) {
+  if (kind === 'grab')
+    return (
+      <Drawer.Content className="sized">
+        <Drawer.Handle indicatorClassName="grab" />
+        <div style={BLOCK}>One</div>
+      </Drawer.Content>
+    )
   if (kind === 'handle')
     return (
       <Drawer.Content className="sized">

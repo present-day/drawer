@@ -243,6 +243,24 @@ test('the handle bar has a size without the package stylesheet', async ({
   expect(size).toEqual({ width: 100, height: 4 })
 })
 
+test("an app's class sizes the handle bar, wherever its stylesheet loads", async ({
+  page,
+}) => {
+  await open(page, 'sized=grab')
+  const size = await page
+    .locator('[data-drawer-handle-indicator]')
+    .first()
+    .evaluate((el) => {
+      // First in the document, so every package rule comes after it.
+      const style = document.createElement('style')
+      style.textContent = '.grab { width: 36px; height: 5px }'
+      document.head.prepend(style)
+      const { width, height } = el.getBoundingClientRect()
+      return { width, height }
+    })
+  expect(size).toEqual({ width: 36, height: 5 })
+})
+
 test.describe('gesture', () => {
   test('a drag moves between stops', async ({ page }) => {
     await open(page, 'snaps&long')
