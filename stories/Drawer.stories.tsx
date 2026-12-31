@@ -8,6 +8,7 @@ import {
   SNAP_POINT,
   type SnapPoint,
 } from '../src'
+import { Drawer as BackDrawer } from '../src/back'
 // Kept a file, not inlined: each row adds its own query to load separately.
 import rowPhoto from './assets/row-photo.jpg?no-inline'
 import {
@@ -795,6 +796,50 @@ function StackDemo() {
 export const Stack: Story = {
   name: 'Stack',
   render: () => <StackDemo />,
+}
+
+function BackDemo() {
+  const { lines, push } = useEventLog()
+  const { open, setOpen, onOpenChange } = useDemoOpen(push)
+  const [details, setDetails] = useState(false)
+  return (
+    <DemoPage
+      title="Back closes it"
+      description="From @present-day/drawer/back. Open the drawer, then its details, and press the browser's Back twice: each press closes the top drawer and the page stays."
+      onOpen={() => setOpen(true)}
+      log={lines}
+    >
+      <BackDrawer
+        open={open}
+        onOpenChange={onOpenChange}
+        slots={demoSlots}
+        ariaLabel="Drawer closed by Back"
+      >
+        <BaseContent heading="Songs">
+          <BodyText>Press Back, or open another drawer over this one.</BodyText>
+          <button type="button" onClick={() => setDetails(true)}>
+            Open details
+          </button>
+        </BaseContent>
+      </BackDrawer>
+      <BackDrawer
+        open={details}
+        onOpenChange={setDetails}
+        slots={demoSlots}
+        ariaLabel="Details"
+        stack
+      >
+        <BaseContent heading="Details">
+          <BodyText>Back closes this one first.</BodyText>
+        </BaseContent>
+      </BackDrawer>
+    </DemoPage>
+  )
+}
+
+export const BackCloses: Story = {
+  name: 'Back closes it',
+  render: () => <BackDemo />,
 }
 
 function ContentScrollDemo({

@@ -111,6 +111,30 @@ function AdvancedExample() {
 
 A `Drawer.Trigger` placed directly inside `Drawer` renders where the `Drawer` is, outside the sheet. With `open` and `onOpenChange` the drawer stays controlled: both parts only call `onOpenChange`.
 
+## Back closes it
+
+`@present-day/drawer/back` exports the same `Drawer`, closed by Back: the browser's Back, Android's back and Safari's edge swipe close the open drawer before they leave the page. It keeps a history entry while the drawer is open, through [`@present-day/back-stack`](https://github.com/present-day/back-stack), so install that too:
+
+```bash
+npm install @present-day/back-stack
+```
+
+```tsx
+import { Drawer } from '@present-day/drawer/back'
+
+<Drawer title="Filters">
+  <Drawer.Trigger>Filters</Drawer.Trigger>
+  <Drawer.Content>{/* filters */}</Drawer.Content>
+</Drawer>
+```
+
+- With drawers stacked, each Back closes the top one. Closing a drawer any other way removes its entry, so no dead Back step is left.
+- While `dismissible` is false, Back keeps the drawer open.
+- `backClose={false}` leaves history alone, for a drawer that is always on screen.
+- Set `suppressHistoryBackRef.current = true` just before a close that navigates (a link inside the drawer), so removing the entry doesn't undo the navigation.
+
+Load one copy of `@present-day/back-stack` per app; dialogs and sheets that use it share the same stack with the drawer. Apps that import only `@present-day/drawer` never load it.
+
 ## Focus a field when it opens
 
 Pass `focusOnOpen` a ref to the field. It is focused once per open, after the opening slide has settled. Focusing it sooner, as `autoFocus` does, brings the soft keyboard up while the sheet is still rising.

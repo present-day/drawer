@@ -1,11 +1,11 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { defineConfig } from 'tsup'
 
-// `index` and `legacy` are public. The others draw chunk boundaries: each
+// `index`, `legacy` and `back` are public. The others draw chunk boundaries: each
 // engine and the code they share get a chunk of their own, and `index` only
 // re-exports them, so a bundler drops the v2 engine when an app doesn't use
 // `LegacyDrawer`.
-const ENTRIES = ['index', 'scroll', 'legacy', 'core']
+const ENTRIES = ['index', 'scroll', 'legacy', 'core', 'back']
 
 export default defineConfig({
   entry: Object.fromEntries(ENTRIES.map((name) => [name, `src/${name}.ts`])),
@@ -16,7 +16,7 @@ export default defineConfig({
   dts: true,
   sourcemap: true,
   clean: true,
-  external: ['react', 'react-dom', 'motion'],
+  external: ['react', 'react-dom', 'motion', '@present-day/back-stack'],
   loader: {
     // `.css` is handled by tsup's PostCSS plugin as global `css`, which strips CSS module exports.
     '.pcss': 'local-css',
@@ -56,7 +56,7 @@ export default defineConfig({
     }
     if (linked === 0) throw new Error('No chunk loads the stylesheet')
 
-    for (const name of ['index', 'legacy']) {
+    for (const name of ['index', 'legacy', 'back']) {
       const cjsLine = `try{require("./${name}.css")}catch(e){}`
       const cjsFile = `dist/${name}.js`
       const cjs = await readFile(cjsFile, 'utf8')
