@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.3.3](https://github.com/present-day/drawer/compare/v3.3.2...v3.3.3) (2026-12-31)
+
+
+### Bug Fixes
+
+* an app's class sizes the handle bar wherever the stylesheet loads ([#207](https://github.com/present-day/drawer/issues/207)) ([b16f9ad](https://github.com/present-day/drawer/commit/b16f9adc658523aa5b96972c0e86d2f3362f2019))
+
 ## [3.3.2](https://github.com/present-day/drawer/compare/v3.3.1...v3.3.2) (2026-12-30)
 
 
