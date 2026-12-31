@@ -309,6 +309,8 @@ test.describe('@present-day/drawer/back', () => {
   })
 
   test('Back keeps a drawer that cannot be dismissed', async ({ page }) => {
+    // A page to go back to, so a drawer with no history entry would leave.
+    await page.goto('/')
     await page.goto('/?back&pinned')
     await button(page, 'Open').click()
     await expect(sheets(page)).toHaveCount(1)

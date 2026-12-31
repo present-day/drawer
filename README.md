@@ -130,6 +130,7 @@ import { Drawer } from '@present-day/drawer/back'
 
 - With drawers stacked, each Back closes the top one. Closing a drawer any other way removes its entry, so no dead Back step is left.
 - While `dismissible` is false, Back keeps the drawer open.
+- To keep a controlled drawer open on Back, set `dismissible={false}` rather than ignoring `onOpenChange(false)`: by the time it is called, Back has already used up the drawer's entry, and the next Back leaves the page.
 - `backClose={false}` leaves history alone, for a drawer that is always on screen.
 - Set `suppressHistoryBackRef.current = true` just before a close that navigates (a link inside the drawer), so removing the entry doesn't undo the navigation.
 

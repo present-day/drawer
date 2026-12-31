@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { useIsoLayoutEffect } from './components/useIsoLayoutEffect'
 import { Drawer as BaseDrawer } from './scroll'
 import type { DrawerProps, DrawerRef } from './types'
 
@@ -47,8 +48,12 @@ const BackDrawer = forwardRef<DrawerRef, BackDrawerProps>(function BackDrawer(
     onOpenChange?.(next)
   }
 
-  const dismissibleRef = useRef(props.dismissible ?? true)
-  dismissibleRef.current = props.dismissible ?? true
+  const dismissible = props.dismissible ?? true
+  const dismissibleRef = useRef(dismissible)
+  // In an effect, so a render React throws away can't change what Back does.
+  useIsoLayoutEffect(() => {
+    dismissibleRef.current = dismissible
+  }, [dismissible])
   useBackClose({
     open,
     enabled: backClose,
@@ -75,4 +80,6 @@ export const Drawer = Object.assign(BackDrawer, {
   Handle: BaseDrawer.Handle,
   Trigger: BaseDrawer.Trigger,
   Close: BaseDrawer.Close,
+  /** @deprecated Renders nothing; the backdrop is built in. */
+  Overlay: BaseDrawer.Overlay,
 })

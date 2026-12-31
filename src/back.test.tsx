@@ -2,15 +2,18 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import * as React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Drawer } from './back'
-import type { DrawerProps } from './types'
+import type { DrawerProps, DrawerRef } from './types'
+
+const HANDLE = vi.hoisted(() => ({ snapTo: () => {} }))
 
 vi.mock('./scroll', async () => {
   const react = await import('react')
   const part = () => null
   const FakeDrawer = react.forwardRef<unknown, DrawerProps>(function FakeDrawer(
     { open, onOpenChange, children },
-    _ref,
+    ref,
   ) {
+    react.useImperativeHandle(ref, () => HANDLE)
     return (
       <div>
         <button type="button" onClick={() => onOpenChange?.(true)}>
@@ -34,6 +37,7 @@ vi.mock('./scroll', async () => {
       Handle: part,
       Trigger: part,
       Close: part,
+      Overlay: part,
     }),
   }
 })
@@ -62,6 +66,7 @@ describe('@present-day/drawer/back', () => {
       'Handle',
       'Trigger',
       'Close',
+      'Overlay',
     ] as const)
       expect(Drawer[name]).toBeTypeOf('function')
   })
@@ -124,7 +129,25 @@ describe('@present-day/drawer/back', () => {
   })
 
   it('passes the ref through', () => {
-    const ref = React.createRef<never>()
-    expect(() => render(<Drawer ref={ref}>Songs</Drawer>)).not.toThrow()
+    const ref = React.createRef<DrawerRef>()
+    render(<Drawer ref={ref}>Songs</Drawer>)
+    expect(ref.current).toBe(HANDLE)
+  })
+
+  it('follows dismissible as it changes', async () => {
+    const onOpenChange = vi.fn()
+    const { rerender } = render(
+      <Drawer defaultOpen dismissible={false} onOpenChange={onOpenChange}>
+        Songs
+      </Drawer>,
+    )
+    await settle()
+    rerender(
+      <Drawer defaultOpen dismissible onOpenChange={onOpenChange}>
+        Songs
+      </Drawer>,
+    )
+    await pressBack()
+    expect(dialog()).toBeNull()
   })
 })
