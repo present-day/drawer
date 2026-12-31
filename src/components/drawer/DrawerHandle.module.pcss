@@ -1,8 +1,15 @@
 /* Default handle bar: extension .pcss avoids tsup's PostCSS onLoad (/.css$/) which breaks CSS module exports. */
-.indicator {
-  display: block;
-  height: 0.25rem;
-  width: 100px;
-  border-radius: 9999px;
-  background-color: rgb(156 163 175 / 0.25);
+/*
+ * In the layer the injected defaults use, so any class an app gives the bar
+ * wins. Unlayered, this rule beat an app's utility classes wherever a bundler
+ * placed this stylesheet after the app's.
+ */
+@layer present-day-drawer {
+  .indicator {
+    display: block;
+    height: 0.25rem;
+    width: 100px;
+    border-radius: 9999px;
+    background-color: rgb(156 163 175 / 0.25);
+  }
 }

@@ -4,7 +4,9 @@ import type React from 'react'
 import { forwardRef } from 'react'
 import { useDrawerSlots } from '../../drawerSlotsContext'
 import { cn } from '../../utils'
+import { useIsoLayoutEffect } from '../useIsoLayoutEffect'
 import styles from './DrawerHandle.module.pcss'
+import { declareLayerFirst } from './layerOrder'
 
 /**
  * Drag handle chrome (optional). The track has `data-drawer-handle`. The default
@@ -22,6 +24,7 @@ export const DrawerHandle = forwardRef<HTMLDivElement, DrawerHandleProps>(
     ref,
   ) {
     const slots = useDrawerSlots()
+    useIsoLayoutEffect(declareLayerFirst, [])
 
     return (
       <div

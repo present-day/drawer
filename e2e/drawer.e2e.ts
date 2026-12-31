@@ -243,6 +243,33 @@ test('the handle bar has a size without the package stylesheet', async ({
   expect(size).toEqual({ width: 100, height: 4 })
 })
 
+for (const [kind, css] of [
+  ['an unlayered', '.grab { width: 36px; height: 5px }'],
+  ['a layered', '@layer utilities { .grab { width: 36px; height: 5px } }'],
+] as const) {
+  test(`${kind} app class sizes the handle bar, though the package's stylesheet comes later`, async ({
+    page,
+  }) => {
+    await open(page, 'sized=grab')
+    const size = await page
+      .locator('[data-drawer-handle-indicator]')
+      .first()
+      .evaluate((el, rule) => {
+        const style = document.createElement('style')
+        style.textContent = rule
+        // Ahead of the stylesheet the build imports, which holds the bar's
+        // defaults; the styles the package injects name its layer before that.
+        const bundled = document.head.querySelectorAll(
+          'link[rel="stylesheet"], style:not([id^="present-day"])',
+        )
+        document.head.insertBefore(style, bundled[0] ?? null)
+        const { width, height } = el.getBoundingClientRect()
+        return { width, height }
+      }, css)
+    expect(size).toEqual({ width: 36, height: 5 })
+  })
+}
+
 test.describe('gesture', () => {
   test('a drag moves between stops', async ({ page }) => {
     await open(page, 'snaps&long')
